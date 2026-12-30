@@ -58,8 +58,9 @@ def _validate_target(ref: Mapping[str, Any], platform: str, resource_type: str) 
         raise TypeError("resolve_target must return a destination resource reference.")
     if ref.get("platform") != platform:
         raise TypeError("The destination reference has the wrong platform.")
-    if ref.get("resource_type") != resource_type:
-        raise TypeError("The destination resource type does not match the source.")
+    allowed_types = {"channel", "message"} if resource_type == "message" else {resource_type}
+    if ref.get("resource_type") not in allowed_types:
+        raise TypeError("The destination resource type is not valid for this source event.")
     target: dict[str, str] = {"platform": platform, "resource_type": resource_type}
     for field in ("server_id", "resource_id"):
         value = ref.get(field)
