@@ -202,11 +202,13 @@ class CommandTree:
         self, *, guild: Any = None,
         guilds: list[Any] | tuple[Any, ...] | set[Any] | None = None
     ) -> list[Command]:
-        """Create missing commands in one or more explicitly allowed test servers.
+        """Create missing commands in every discovered server by default.
 
-        ``guild`` keeps the discord.py-shaped single-server form. ``guilds`` is
-        a Bridge extension for syncing the same command definitions to several
-        server IDs in one pass. Neither form replaces or deletes commands.
+        Pass ``guild`` or ``guilds`` to narrow the destination set. When no
+        server list is configured, a call made during setup_hook is queued until
+        Matador READY, when Bridge discovers every server the bot has joined.
+        Newly joined servers receive the same command definitions automatically.
+        Existing commands are never replaced or deleted.
         """
         return await self.client._sync_app_commands(self, guild=guild, guilds=guilds)
 
