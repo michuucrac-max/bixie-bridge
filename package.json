@@ -18,6 +18,7 @@
     "./discord": "./src/compat/discord.js",
     "./compat": "./src/compat/index.js",
     "./driver": "./src/compat/driver.js",
+    "./matador": "./src/drivers/matador.js",
     "./migrator": "./src/migrator/analyzer.js"
   },
   "files": [
@@ -32,8 +33,11 @@
   "engines": {
     "node": ">=22"
   },
+  "optionalDependencies": {
+    "ws": "^8.18.0"
+  },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/compat/discord.js && node --check src/migrator/analyzer.js && node --check src/cli.js",
+    "check": "node --check src/index.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/cli.js",
     "analyze": "node ./src/cli.js inspect .",
     "test": "node --test"
   },
