@@ -86,11 +86,10 @@ After the npm package is published, a JavaScript project that imports from the m
 }
 ~~~
 
-Set the target and a disposable test server in the environment:
+Select the Matador destination. No server IDs are required: Bridge discovers every server included in the Gateway `READY` payload.
 
 ~~~env
 BIXIE_BRIDGE_TARGET=matador
-MATADOR_TEST_SERVER_IDS=server-id-one,server-id-two
 ~~~
 
 The environment variable already passed to `client.login(...)` must now contain the Matador bot token. Its name in your original code can stay the same; only the secret value changes.
@@ -127,7 +126,7 @@ The driver connects to the Matador Gateway, sends periodic Gateway heartbeats an
 
 **The alias only preserves imports from the package entry points Bridge implements.** Imports from `@discordjs/*`, Discord REST helpers, voice packages, or unimplemented discord.js modules still need adaptation. This is an early compatibility facade, not the full discord.js SDK.
 
-**Command safety:** Bridge reads the existing command list, checks every requested server scope, then creates only missing commands with Matador's individual POST endpoint. It never calls the whole-list replacement endpoint and never deletes or overwrites an existing command. A conflicting name or definition stops the complete preflight before any writes. Use `MATADOR_TEST_SERVER_IDS` (comma-separated) or the legacy `MATADOR_TEST_SERVER_ID`; global command creation remains disabled unless `BIXIE_BRIDGE_ALLOW_GLOBAL_COMMANDS=true` is explicitly set.
+**Multi-server command safety:** `client.application.commands.set([ ... ])` without scope options synchronizes the definitions separately to every server Bridge has discovered from the Gateway. When the bot joins another server, Bridge detects it and registers the same commands there automatically. Each server remains an independent scope. Bridge reads the existing command list, preflights conflicts and creates only missing commands with Matador's individual POST endpoint; it never calls the whole-list replacement endpoint or deletes/overwrites commands. Optional `MATADOR_TEST_SERVER_IDS` / `MATADOR_TEST_SERVER_ID` values restrict sync for development, but are not needed for normal use. Global commands remain disabled unless explicitly enabled.
 
 The Matador reference implementation and API description are community-maintained and may change. The driver is an independent integration, not an official Matador SDK or endorsement.
 
@@ -182,12 +181,10 @@ from discord import app_commands
 
 class MyBot(commands.Bot):
     async def setup_hook(self):
+        # No IDs: wait for READY, discover every joined server and sync there.
         await self.tree.sync()
 
-bot = MyBot(
-    command_prefix="!",
-    test_servers=["server-id-one", "server-id-two"],
-)
+bot = MyBot(command_prefix="!")
 
 @bot.tree.command(name="hello", description="Say hello")
 @app_commands.describe(name="Who to greet")
@@ -195,7 +192,7 @@ async def hello(interaction: discord.Interaction, name: str):
     await interaction.response.send_message(f"Hello, {name}!")
 ~~~
 
-For safety, slash-command sync requires an explicit allow-list: `test_servers=[...]`, `test_server=...`, `MATADOR_TEST_SERVER_IDS` or `MATADOR_TEST_SERVER_ID`. The Bridge extension `tree.sync(guilds=[...])` can choose a subset of that allow-list. Bridge checks all requested servers before creating anything, adds missing commands individually and does not replace, delete or overwrite commands. A conflict must be resolved manually. Syncing after the connection starts is not supported yet.
+By default, slash-command sync discovers every server from Matador's Gateway `READY` cache. A call made in `setup_hook` is queued until that cache is available; the same commands are then created individually in every joined server. When the bot joins another server later, Bridge registers them there too. The Bridge extension `tree.sync(guilds=[...])` can still narrow a sync to servers already discovered by that connection. Optional `test_servers=[...]` and the legacy environment variables remain available as explicit development allow-lists. Bridge checks conflicts before creating anything and never replaces, deletes or overwrites an existing command.
 
 See [discordpy-app-commands.py](examples/discordpy-app-commands.py).
 
@@ -206,12 +203,26 @@ A single Matador bot connection can serve every server it has joined. Bridge kee
 ~~~python
 bot = commands.Bot(
     command_prefix="!",
-    test_servers=["server-id-one", "server-id-two"],
     shard=(0, 4),
 )
 ~~~
 
-Run one process for each shard index, using the same total shard count. Only shard 0 may run Bridge's application-command sync; the other shards serve their own Gateway partition. Each shard has only its own server cache. Keep the server allow-list and bot token in your deployment configuration, not in source control.
+Run one process for each shard index, using the same total shard count. Each shard automatically discovers the servers in its Gateway partition and owns its own cache. Only shard 0 synchronizes application commands, preventing duplicate registrations. No server ID list is needed.
+
+### Logs and recovery
+
+The JavaScript Matador driver logs connection lifecycle, discovered servers, command sync, API failures and retries. Listen for `disconnect`, `reconnecting`, `reconnected` and `log` events, or supply an `onLog(entry)` callback to `MatadorDriver`. Unexpected Gateway drops reconnect automatically with exponential backoff; startup retries transient Gateway failures, while invalid credentials fail visibly.
+
+Python uses a dedicated `bixie_bridge` logger and logs server discovery, automatic command sync and handler exceptions. It is configured automatically and can be adjusted:
+
+~~~python
+from bixie_bridge import configure_logging
+
+configure_logging("DEBUG")
+# Or: bot = commands.Bot(command_prefix="!", log_level="INFO")
+~~~
+
+The Python Matador SDK also reconnects its Gateway with backoff. A failed event callback is logged without preventing the remaining listeners from running.
 
 ### Cogs and extensions
 
@@ -301,6 +312,10 @@ Documentation:
 - [Installation and integration](docs/INTEGRATION.md)
 - [Compatibility matrix](docs/COMPATIBILITY.md)\n- [Versions and toolchains](docs/VERSIONS.md)\n- [Framework support](docs/FRAMEWORKS.md)
 - [Event schema](protocol/v1/event.schema.json)
+
+## Credits
+
+**credits to nachikiu and ellie** — contributor attribution is recorded in [CREDITS.md](CREDITS.md), package metadata and relevant source modules. It is intentionally not a hidden runtime switch.
 
 ## License
 
