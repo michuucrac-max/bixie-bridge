@@ -1,4 +1,7 @@
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import discord
 from discord.ext import commands
@@ -235,6 +238,79 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(intents.message_content)
         self.assertTrue(intents.guilds)
 
+
+    async def test_cogs_register_prefix_commands_and_listeners(self):
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
+        events = []
+        cog = None
+
+        class UtilityCog(commands.Cog):
+            async def cog_load(self):
+                events.append("loaded")
+
+            async def cog_unload(self):
+                events.append("unloaded")
+
+            @commands.command(name="from-cog", aliases=("fc",))
+            async def from_cog(self, ctx):
+                events.append("command")
+                await ctx.send("cog works")
+
+            @commands.Cog.listener()
+            async def on_ready(self):
+                events.append("ready")
+
+        cog = UtilityCog()
+        await bot.add_cog(cog)
+        self.assertIs(bot.get_cog("UtilityCog"), cog)
+        await bot.start("token")
+        self.assertEqual(events[:2], ["loaded", "ready"])
+        self.assertIsNotNone(bot.get_command("from-cog"))
+        self.assertIs(bot.get_command("fc"), bot.get_command("from-cog"))
+
+        message = discord.Message(bot, {
+            "id": "cog-message",
+            "channel_id": "channel-1",
+            "content": "!from-cog",
+            "author": {"id": "member-1", "name": "Neko"},
+        })
+        await bot.process_commands(message)
+        self.assertIn("command", events)
+        self.assertEqual(natives[0].messages.sent[-1][1]["content"], "cog works")
+
+        await bot.remove_cog("UtilityCog")
+        self.assertIsNone(bot.get_cog("UtilityCog"))
+        self.assertIsNone(bot.get_command("from-cog"))
+        self.assertEqual(events[-1], "unloaded")
+
+    async def test_extensions_load_and_unload_cogs(self):
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "bridge_test_extension.py").write_text(
+                "from discord.ext import commands\n"
+                "class ExtensionCog(commands.Cog):\n"
+                "    @commands.command()\n"
+                "    async def extension_ping(self, ctx):\n"
+                "        await ctx.send('extension')\n"
+                "async def setup(bot):\n"
+                "    await bot.add_cog(ExtensionCog())\n"
+                "async def teardown(bot):\n"
+                "    return None\n",
+                encoding="utf-8",
+            )
+            sys.path.insert(0, directory)
+            try:
+                await bot.load_extension("bridge_test_extension")
+                self.assertIsNotNone(bot.get_cog("ExtensionCog"))
+                self.assertIsNotNone(bot.get_command("extension_ping"))
+                await bot.unload_extension("bridge_test_extension")
+                self.assertIsNone(bot.get_cog("ExtensionCog"))
+                self.assertIsNone(bot.get_command("extension_ping"))
+                self.assertNotIn("bridge_test_extension", sys.modules)
+            finally:
+                sys.path.remove(directory)
+                sys.modules.pop("bridge_test_extension", None)
 
     async def test_app_command_sync_creates_only_missing_test_server_commands(self):
         natives = []
