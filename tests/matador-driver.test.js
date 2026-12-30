@@ -443,3 +443,85 @@ test("READY handlers can immediately call the Matador driver", async () => {
   assert.ok(requests.some(item => new URL(item.url).pathname === "/api/v1/apps/app-1/commands"));
   await client.destroy();
 });
+
+
+test("MatadorDriver queues API writes by discovered server and exposes safe diagnostics", async () => {
+  let active = 0;
+  let maxActive = 0;
+  const driver = new MatadorDriver({
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith("/bot")) return response({ id: "app-1" });
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 8));
+      active -= 1;
+      return response({ id: "created" });
+    }
+  });
+  try {
+    await driver.connect({ token: "diagnostic-secret", emit: () => {} });
+    await Promise.all([
+      driver.request("messages.create", { channelId: "channel-1", payload: { content: "one" } }),
+      driver.request("messages.create", { channelId: "channel-1", payload: { content: "two" } })
+    ]);
+    assert.equal(maxActive, 1);
+    const report = driver.diagnostics();
+    assert.equal(report.connection.status, "connected");
+    assert.equal(report.servers.count, 1);
+    assert.equal(report.queue.totalPending, 0);
+    assert.equal(JSON.stringify(report).includes("diagnostic-secret"), false);
+    assert.equal(report.security.credentials_included, false);
+  } finally {
+    await driver.disconnect();
+  }
+});
+
+test("MatadorDriver retries 429 responses and applies bucket cooldowns", async () => {
+  let writes = 0;
+  const driver = new MatadorDriver({
+    maxRetries: 1,
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith("/bot")) return response({ id: "app-1" });
+      if (init.method === "POST") {
+        writes += 1;
+        if (writes === 1) return response({ message: "slow down" }, {
+          status: 429, headers: { "Retry-After": "0.001" }
+        });
+      }
+      return response({ id: "created" });
+    }
+  });
+  try {
+    await driver.connect({ token: "token", emit: () => {} });
+    const result = await driver.request("messages.create", {
+      channelId: "channel-1", payload: { content: "retry me" }
+    });
+    assert.equal(result.id, "created");
+    assert.equal(writes, 2);
+    assert.equal(driver.diagnostics().counters.rateLimitResponses, 1);
+  } finally {
+    await driver.disconnect();
+  }
+});
+
+test("MatadorDriver forwards expanded channel, role, member and reaction Gateway events", async () => {
+  const emitted = [];
+  const driver = new MatadorDriver({
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async () => response({ id: "app-1" })
+  });
+  await driver.connect({ token: "token", emit: (...args) => emitted.push(args) });
+  const socket = FakeWebSocket.instances.at(-1);
+  for (const name of ["CHANNEL_UPDATE", "ROLE_CREATE", "ROLE_UPDATE", "ROLE_DELETE",
+    "MEMBER_JOIN", "MEMBER_UPDATE", "MEMBER_ROLE_UPDATE", "MEMBER_LEAVE", "REACTION_ADD", "REACTION_REMOVE"]) {
+    socket.emit("message", Buffer.from(JSON.stringify({ t: name, d: { id: name.toLowerCase() } })));
+  }
+  assert.deepEqual(emitted.slice(-10).map(item => item[0]), [
+    "channelUpdate", "roleCreate", "roleUpdate", "roleDelete", "guildMemberAdd",
+    "guildMemberUpdate", "guildMemberUpdate", "guildMemberRemove",
+    "messageReactionAdd", "messageReactionRemove"
+  ]);
+  await driver.disconnect();
+});
