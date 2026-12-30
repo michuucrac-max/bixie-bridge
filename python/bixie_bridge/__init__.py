@@ -10,6 +10,7 @@ from .translators import (
     matador_role_to_discord,
     discord_channel_to_matador,
     matador_channel_to_discord,
+    discord_colour_to_matador,
 )
 
 __all__ = [
@@ -21,4 +22,5 @@ __all__ = [
     "matador_role_to_discord",
     "discord_channel_to_matador",
     "matador_channel_to_discord",
+    "discord_colour_to_matador",
 ]

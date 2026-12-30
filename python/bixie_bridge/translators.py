@@ -48,6 +48,11 @@ def _colour_integer(value: Any) -> int:
     return int(colour[1:], 16) if colour else 0
 
 
+def discord_colour_to_matador(value: Any) -> str | None:
+    """Convert Discord's decimal RGB role colour to Matador's hex format."""
+    return _colour_hex(value)
+
+
 def discord_role_to_matador(role: Mapping[str, Any]) -> dict[str, Any]:
     """Return a Matador role payload plus bridge-only source metadata."""
     if not isinstance(role, Mapping):
