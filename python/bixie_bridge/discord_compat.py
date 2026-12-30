@@ -704,7 +704,7 @@ class Bot(Client):
         description: str | None = None,
         cog_name: str | None = None,
     ) -> Command:
-        command_name = name or callback.__name__.replace("_", " ")
+        command_name = name or callback.__name__
         command = Command(
             callback, name=command_name,
             aliases=tuple(str(alias) for alias in aliases),
@@ -892,9 +892,7 @@ class Bot(Client):
         if command is None:
             return
         context = Context(self, message, prefix, command)
-        parameters = list(inspect.signature(command.callback).parameters.values())
-        if not inspect.ismethod(command.callback):
-            parameters = parameters[1:]
+        parameters = list(inspect.signature(command.callback).parameters.values())[1:]
         raw_args = parts[1:]
         args: list[Any] = []
         for index, parameter in enumerate(parameters):
