@@ -149,3 +149,70 @@ test("persists reciprocal source-to-target identity links", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("BridgeAdapter resolves destination IDs, delivers once and reports duplicates", async () => {
+  const { BridgeAdapter } = await import("../src/index.js");
+  const delivered = [];
+  const processed = new Set();
+  const adapter = new BridgeAdapter({
+    sourcePlatform: "discord",
+    targetPlatform: "matador",
+    resolveTarget: async source => ({
+      platform: "matador",
+      server_id: "m-server",
+      resource_type: source.resource_type,
+      resource_id: "m-channel"
+    }),
+    translate: async event => ({ payload: event.payload, warnings: ["example_warning"] }),
+    deliver: async context => {
+      delivered.push(context);
+      return { id: "receipt-1" };
+    },
+    hasProcessed: async eventId => processed.has(eventId),
+    recordProcessed: async eventId => processed.add(eventId)
+  });
+  const event = createEnvelope({
+    event_id: "adapter-event-1",
+    event_type: "message.created",
+    source: { platform: "discord", server_id: "d-server", resource_type: "message", resource_id: "d-message" },
+    payload: { text: "hello" }
+  });
+
+  const first = await adapter.handle(event);
+  assert.equal(first.status, "delivered");
+  assert.equal(first.target.resource_id, "m-channel");
+  assert.deepEqual(first.warnings, ["example_warning"]);
+  assert.equal(delivered.length, 1);
+  assert.equal((await adapter.handle(event)).status, "duplicate");
+  assert.equal(delivered.length, 1);
+});
+
+test("BridgeAdapter releases an event ID when delivery fails so it can retry", async () => {
+  const { BridgeAdapter } = await import("../src/index.js");
+  let attempts = 0;
+  const adapter = new BridgeAdapter({
+    sourcePlatform: "matador",
+    targetPlatform: "discord",
+    resolveTarget: async source => ({
+      platform: "discord", server_id: "d-server",
+      resource_type: source.resource_type, resource_id: "d-channel"
+    }),
+    translate: async () => ({ payload: { content: "hello" } }),
+    deliver: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("temporary API failure");
+      return { id: "discord-message" };
+    }
+  });
+  const event = createEnvelope({
+    event_id: "retry-event-1",
+    event_type: "message.created",
+    source: { platform: "matador", server_id: "m-server", resource_type: "message", resource_id: "m-message" },
+    payload: { text: "hello" }
+  });
+
+  await assert.rejects(adapter.handle(event), /temporary API failure/);
+  assert.equal((await adapter.handle(event)).status, "delivered");
+  assert.equal(attempts, 2);
+});
