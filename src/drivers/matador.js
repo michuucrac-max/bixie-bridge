@@ -452,11 +452,43 @@ export class MatadorDriver {
           this._warn("unmapped_gateway_event", { event: frame.t });
           return;
         }
-        if (frame.t === "CHANNEL_CREATE" && data.id !== undefined) this.channels.set(String(data.id), data);
-        if (frame.t === "CHANNEL_DELETE" && data.id !== undefined) this.channels.delete(String(data.id));
-        if (frame.t === "SERVER_CREATE" && data.id !== undefined) this.servers.set(String(data.id), data);
-        if (frame.t === "SERVER_UPDATE" && data.id !== undefined) this.servers.set(String(data.id), data);
-        if (frame.t === "SERVER_DELETE" && data.id !== undefined) this.servers.delete(String(data.id));
+        if (frame.t === "CHANNEL_CREATE" && data.id !== undefined) {
+          this.channels.set(String(data.id), data);
+        }
+        if (frame.t === "CHANNEL_DELETE" && data.id !== undefined) {
+          this.channels.delete(String(data.id));
+        }
+        if ((frame.t === "SERVER_CREATE" || frame.t === "SERVER_UPDATE") && data.id !== undefined) {
+          const serverId = String(data.id);
+          const previous = this.servers.get(serverId);
+          if (Array.isArray(data.channels)) {
+            const nextChannelIds = new Set(data.channels.map(channel => String(channel.id)));
+            const previousChannelIds = new Set(
+              (previous?.channels || []).map(channel => String(channel.id))
+            );
+            for (const [channelId, channel] of this.channels) {
+              const belongsToServer = String(channel.server_id ?? channel.server ?? "") === serverId ||
+                previousChannelIds.has(channelId);
+              if (belongsToServer && !nextChannelIds.has(channelId)) this.channels.delete(channelId);
+            }
+            for (const channel of data.channels) {
+              if (channel?.id !== undefined) this.channels.set(String(channel.id), channel);
+            }
+          }
+          this.servers.set(serverId, data);
+        }
+        if (frame.t === "SERVER_DELETE" && data.id !== undefined) {
+          const serverId = String(data.id);
+          const previous = this.servers.get(serverId);
+          const channelIds = new Set((previous?.channels || []).map(channel => String(channel.id)));
+          for (const [channelId, channel] of this.channels) {
+            if (
+              channelIds.has(channelId) ||
+              String(channel.server_id ?? channel.server ?? "") === serverId
+            ) this.channels.delete(channelId);
+          }
+          this.servers.delete(serverId);
+        }
         if (frame.t === "INTERACTION") {
           const interaction = {
             ...data,
