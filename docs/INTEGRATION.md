@@ -56,6 +56,12 @@ For a smaller source diff after the npm package is published, a project's depend
 
 The Matador driver connects through the native Gateway and REST API, sends periodic heartbeat pings and implements the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). It can target several server scopes for command creation. Commands are added individually after a read-only preflight; no whole-list replacement or deletion is performed. It has mock-transport tests; live account testing remains outstanding. It is not a full drop-in replacement for all discord.js APIs, and imports from `@discordjs/*` packages are not automatically aliased.
 
+## Automatic server discovery
+
+A server allow-list is optional. The Matador Gateway READY event supplies the servers visible to the bot; Bridge caches them automatically and uses that set when `client.application.commands.set([...])` or Python `await bot.tree.sync()` is called without IDs. A later SERVER_CREATE event adds the new server and triggers command registration there. The legacy `MATADOR_TEST_SERVER_ID(S)` variables and Python `test_servers=[...]` option remain available to narrow a development run.
+
+Unexpected JavaScript Gateway drops reconnect with exponential backoff. Python delegates Gateway reconnection to the Matador SDK. Set `BIXIE_BRIDGE_LOG_LEVEL=DEBUG` for detailed Python diagnostics; JavaScript accepts an `onLog(entry)` callback and emits lifecycle logs/events.
+
 ## Existing event adapters
 
 The generic BridgeAdapter is available in JavaScript and Python. Hosts provide:
