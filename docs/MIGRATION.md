@@ -84,9 +84,13 @@ For local development before the npm release, import from `bixie-bridge/discord`
 
 The driver uses the optional `ws` dependency for Gateway transport, sends periodic heartbeats and uses the Matador REST API for supported operations. The existing token value is sent only in the Matador REST and Gateway Authorization headers.
 
-Bridge's command sync uses the Matador individual command-creation endpoint. It reads the current list, preflights every requested scope and creates only missing commands. It does not call the whole-list replacement endpoint, delete commands or overwrite conflicting definitions. Use `testServerIds` / `MATADOR_TEST_SERVER_IDS` for a server allow-list; `testServerId` / `MATADOR_TEST_SERVER_ID` remains supported for one server. Global command creation is off unless explicitly enabled.
+Bridge's command sync uses the Matador individual command-creation endpoint. With no server IDs, it discovers every server from Gateway READY, preflights each scope and creates only missing commands. SERVER_CREATE events register the same definitions in newly joined servers. The older `testServerIds` / `MATADOR_TEST_SERVER_IDS` settings remain optional development allow-lists. Global command creation is off unless explicitly enabled.
 
 The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It sends Gateway heartbeats but does not reconnect automatically yet; a closed connection is reported to the host.
+
+## Recovery and logging
+
+The JavaScript Matador driver retries transient startup requests, reconnects after unexpected Gateway disconnections with exponential backoff, rebuilds its server/channel cache from READY and rechecks saved commands. Python uses the Matador SDK's reconnecting Gateway loop. Both runtimes report server joins/leaves and command-sync failures. Python event callback exceptions are logged and isolated so one faulty listener does not stop later listeners. JavaScript exposes `disconnect`, `reconnecting`, `reconnected` and `log` client events plus `onLog(entry)`; Python provides `configure_logging("INFO")` and `BIXIE_BRIDGE_LOG_LEVEL`.
 
 ## Compatibility and driver rules
 
