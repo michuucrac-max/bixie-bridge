@@ -1,3 +1,4 @@
+// credits to nachikiu and ellie — public contributor attribution; no runtime gate.
 import { EventEmitter } from "node:events";
 import { Collection } from "./collection.js";
 import { BridgeChannel, BridgeGuild, BridgeMessage, normalizePayload } from "./entities.js";
