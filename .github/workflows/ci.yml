@@ -28,7 +28,7 @@ jobs:
         run: npm test
       - name: Check Python source and adapter example
         run: |
-          python -m py_compile examples/matator-to-discord.py examples/discordpy-to-matador.py examples/discordpy-app-commands.py
+          python -m py_compile examples/matator-to-discord.py examples/discordpy-to-matador.py examples/discordpy-app-commands.py examples/discordpy-ui-view.py
           python -m pip install --no-deps --no-build-isolation .
           python -m unittest discover -s python/tests -v
       - name: Validate source distributions
