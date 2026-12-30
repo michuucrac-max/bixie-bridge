@@ -8,11 +8,13 @@ export const EVENT_TYPES = new Set([
   "role.created", "role.updated", "role.deleted",
   "channel.created", "channel.updated", "channel.deleted",
   "message.created", "message.updated", "message.deleted",
-  "member.roles.updated"
+  "server.created", "server.updated", "server.deleted",
+  "member.joined", "member.updated", "member.left", "member.roles.updated",
+  "reaction.added", "reaction.removed"
 ]);
 
 const PLATFORMS = new Set(["discord", "matador"]);
-const RESOURCE_TYPES = new Set(["role", "channel", "message", "member", "reaction"]);
+const RESOURCE_TYPES = new Set(["server", "role", "channel", "message", "member", "reaction"]);
 
 export class BridgeValidationError extends TypeError {
   constructor(message) {
