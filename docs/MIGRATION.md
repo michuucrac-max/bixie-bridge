@@ -7,6 +7,8 @@ This is different from synchronising two running bots. A migrated bot should run
 ## Current implementation status
 
 The current compatibility milestone includes:
+- non-destructive multi-server command registration for explicit Matador server scopes;
+- Python sharding passthrough with shard-zero-only application command sync;
 
 - a read-only project scanner and migration preflight report;
 - a JavaScript compatibility facade for an initial subset of discord.js;
@@ -45,7 +47,7 @@ A bot using the main `discord.js` package entry point can reduce source changes 
 ~~~json
 {
   "dependencies": {
-    "discord.js": "npm:bixie-bridge@0.2.0"
+    "discord.js": "npm:bixie-bridge@0.3.0"
   }
 }
 ~~~
@@ -54,7 +56,7 @@ Then configure the target and test server:
 
 ~~~env
 BIXIE_BRIDGE_TARGET=matador
-MATADOR_TEST_SERVER_ID=your-test-server-id
+MATADOR_TEST_SERVER_IDS=server-id-one,server-id-two
 ~~~
 
 The existing token environment variable passed to `client.login(...)` must contain the Matador bot token. The variable name and login call can stay unchanged.
@@ -82,7 +84,7 @@ For local development before the npm release, import from `bixie-bridge/discord`
 
 The driver uses the optional `ws` dependency for Gateway transport, sends periodic heartbeats and uses the Matador REST API for supported operations. The existing token value is sent only in the Matador REST and Gateway Authorization headers.
 
-Matador command registration replaces the app's full command list. Bridge therefore blocks global command replacement unless `allowGlobalCommands: true` is explicitly configured. Set `testServerId` during development.
+Bridge's command sync uses the Matador individual command-creation endpoint. It reads the current list, preflights every requested scope and creates only missing commands. It does not call the whole-list replacement endpoint, delete commands or overwrite conflicting definitions. Use `testServerIds` / `MATADOR_TEST_SERVER_IDS` for a server allow-list; `testServerId` / `MATADOR_TEST_SERVER_ID` remains supported for one server. Global command creation is off unless explicitly enabled.
 
 The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It sends Gateway heartbeats but does not reconnect automatically yet; a closed connection is reported to the host.
 
@@ -123,7 +125,7 @@ async def ping(ctx):
 bot.run("MATADOR_BOT_TOKEN")
 ~~~
 
-The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings. It also supports a limited flat `app_commands` surface. Register slash commands in `setup_hook` with `await self.tree.sync(guild=discord.Object(id=TEST_SERVER_ID))`; this requires the same explicit test-server id in `test_server` or `MATADOR_TEST_SERVER_ID`. Bridge creates missing commands individually and refuses conflicting names without deleting or replacing them. Test in a disposable server before switching a real bot.
+The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings. It also supports a limited flat `app_commands` surface. Configure `test_servers=["server-one", "server-two"]` (or `MATADOR_TEST_SERVER_IDS`) and register slash commands in `setup_hook` with `await self.tree.sync()`. The Bridge-specific `tree.sync(guilds=[...])` extension can sync a subset of that allow-list. Bridge checks all requested server scopes first and then adds only missing commands individually. Test in a disposable server before switching a real bot.
 
 ## Recognised source SDKs
 
