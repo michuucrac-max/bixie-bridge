@@ -34,30 +34,26 @@ The current CLI is read-only. It does not execute the inspected project, install
 
 ## JavaScript compatibility facade
 
-The initial discord.js-shaped surface is imported from bixie-bridge/discord. It requires a driver object with connect, request and optional disconnect methods.
+The initial discord.js-shaped surface is imported from `bixie-bridge/discord`. A Matador driver can be provided explicitly or selected from the environment:
 
-~~~js
-import { Client, GatewayIntentBits, CallbackDriver } from "bixie-bridge/discord";
-
-const driver = new CallbackDriver({
-  platform: "matador",
-  capabilities: ["messages.create"],
-  connect: async ({ token, emit }) => {
-    // Authenticate through the real Matador client and normalize its events.
-    await connectMatador({ token, emit });
-  },
-  request: (operation, payload) => callMatador(operation, payload)
-});
-
-const client = new Client({
-  driver,
-  intents: [GatewayIntentBits.GuildMessages]
-});
+~~~env
+BIXIE_BRIDGE_TARGET=matador
+MATADOR_TEST_SERVER_ID=your-test-server-id
 ~~~
 
-connectMatador and callMatador are host-provided placeholders, not Bridge exports. There is no production Matador driver in the current package version.
+~~~js
+import { Client, GatewayIntentBits } from "bixie-bridge/discord";
 
-The facade currently covers a limited set of client, message, channel, guild, interaction-response, collection and builder operations. It is not a full drop-in replacement for all discord.js APIs.
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages]
+});
+
+await client.login(process.env.MATADOR_TOKEN);
+~~~
+
+For a smaller source diff after the npm package is published, a project's dependency can alias `discord.js` to `bixie-bridge`. The package root re-exports the initial compatibility API and the `discord.js/builders` subpath is provided. The existing login call stays the same, but the token supplied there must be a Matador bot token.
+
+The Matador driver connects through the native Gateway and REST API, sends periodic heartbeat pings and implements the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). It has mock-transport tests; live account testing remains outstanding. It is not a full drop-in replacement for all discord.js APIs, and imports from `@discordjs/*` packages are not automatically aliased.
 
 ## Existing event adapters
 
