@@ -16,15 +16,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Check JavaScript syntax
-        run: npm run check
+      - name: Check JavaScript source and adapter example
+        run: |
+          npm run check
+          node --check examples/bixie-discord-to-matador.js
       - name: Run JavaScript tests
         run: npm test
-      - name: Install the Python package from this repository
-        run: python -m pip install --no-deps --no-build-isolation .
-      - name: Run Python tests against the installed package
-        run: python -m unittest discover -s python/tests -v
+      - name: Check Python source and adapter example
+        run: |
+          python -m py_compile examples/matator-to-discord.py
+          python -m pip install --no-deps --no-build-isolation .
+          python -m unittest discover -s python/tests -v
+      - name: Validate source distributions
+        run: |
+          npm pack --dry-run
+          python -m pip install --upgrade build
+          python -m build
