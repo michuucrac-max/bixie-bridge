@@ -11,6 +11,30 @@ python -m pip install ./path/to/bixie-bridge
 
 Requirements: Node.js 22+ and Python 3.11+.
 
+## Generate the separate Bridge entry file
+
+Run the installer from the bot project directory:
+
+~~~bash
+npx bixie-bridge install . --from discord --to matador --language javascript
+~~~
+
+The generated files are `bixie-bridge.config.json` and `bixie-bridge.js`. Use `--language python` or `--language both` to generate the corresponding Python entry point. Existing files are preserved unless `--force` is explicitly passed. You can generate the manifest before the bot connects.
+
+Import `createBridge()` from the generated entry file, pass the native source and target connector objects and call `await bridge.connect()` inside the bot process. The source connector implements `connect({ onEvent })`, `disconnect()` and `downloadAttachment()`; the target implements `connect()`, `disconnect()`, `resolveTarget()`, `translate()`, `deliver()` and `uploadAttachment()`. File methods are required while the manifest has attachments enabled. The config contains platform identifiers and file limits only. Store all tokens in environment variables or a secret manager.
+
+Example:
+
+~~~js
+import { createBridge } from "./bixie-bridge.js";
+import { sourceDriver, targetDriver } from "./platform-drivers.js";
+
+const bridge = createBridge({ source: sourceDriver, target: targetDriver });
+await bridge.connect();
+~~~
+
+The runtime is transport-neutral, not magically connected to every service. A new platform needs a connector implementing its native API. The built-in Matador driver does not yet provide a verified native attachment uploader.
+
 ## Choose the correct Bridge feature
 
 Bridge now has two related but distinct capabilities:
