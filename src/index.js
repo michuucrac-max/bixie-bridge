@@ -48,3 +48,5 @@ export {
 
 export * as DiscordAdapter from "./adapters/discord.js";
 export * as MatadorAdapter from "./adapters/matador.js";
+
+export * from "./compat/discord.js";
