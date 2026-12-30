@@ -19,7 +19,7 @@ async function atomicWrite(filePath, contents) {
 }
 
 function rewriteDiscordImports(source) {
-  const expression = /(\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(["'])discord\.js(\/builders)?\2/g;
+  const expression = /(\bfrom\s*|\bimport\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(["'])discord\.js(\/builders)?\2/g;
   let replacements = 0;
   const output = source.replace(expression, (_match, prefix, quote, suffix = "") => {
     replacements += 1;
