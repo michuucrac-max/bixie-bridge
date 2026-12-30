@@ -79,6 +79,14 @@ The surface is intentionally incomplete. Each new method requires a driver contr
 
 The Matador driver is early alpha and has mocked-transport tests, not live account validation. The inverse Matator-Python-to-Discord facade and a native Discord destination driver are roadmap work, not current capabilities.
 
+## Automatic server discovery and recovery
+
+The Matador Gateway READY payload is the source of truth for the servers visible to a bot connection. Bridge builds a server/channel cache from that payload, keeps it current from SERVER_CREATE, SERVER_UPDATE and SERVER_DELETE, and treats the current connection's discovered server set as the default command-sync scope. No manually maintained ID list is required. Each server receives individual command-create calls; a new server is synced when it joins.
+
+The JavaScript driver retries transient startup failures, reconnects after unexpected socket closure with capped exponential backoff, rebuilds its cache on READY and reconciles saved command definitions. Python relies on the Matador SDK's reconnecting Gateway loop and repeats Bridge command synchronization on READY. Retry logic must re-read the existing command list before repeating a write, so a lost HTTP response does not cause duplicate registration.
+
+Operational logs include connection lifecycle, server discovery, sync results and callback errors. One failing event callback must not prevent subsequent callbacks from running. Global command creation is never an automatic fallback when no servers are found.
+
 ## Driver request model
 
 A driver has three core responsibilities:
