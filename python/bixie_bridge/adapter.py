@@ -9,11 +9,10 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .protocol import validate_envelope
+from .protocol import is_platform_id, validate_envelope
 from .task_queue import KeyedTaskQueue
 from .diagnostics import create_diagnostic_report
 
-_PLATFORMS = {"discord", "matador"}
 
 
 class EventDeduplicator:
@@ -108,7 +107,7 @@ class BridgeAdapter:
         deduplicator: EventDeduplicator | None = None,
         queue: KeyedTaskQueue | None = None,
     ) -> None:
-        if source_platform not in _PLATFORMS or target_platform not in _PLATFORMS or source_platform == target_platform:
+        if not is_platform_id(source_platform) or not is_platform_id(target_platform) or source_platform == target_platform:
             raise ValueError("BridgeAdapter requires different source_platform and target_platform values.")
         for name, callback in (("resolve_target", resolve_target), ("translate", translate), ("deliver", deliver)):
             if not callable(callback):
