@@ -1,17 +1,26 @@
 import { normalizePayload } from "./entities.js";
 
 function findOption(options, name) {
-  if (!Array.isArray(options)) return undefined;
-  for (const option of options) {
-    if (option?.name === name) return option;
-    const nested = findOption(option?.options, name);
-    if (nested !== undefined) return nested;
+  if (Array.isArray(options)) {
+    for (const option of options) {
+      if (option?.name === name) return option;
+      const nested = findOption(option?.options, name);
+      if (nested !== undefined) return nested;
+    }
+    return undefined;
+  }
+  if (options && typeof options === "object" && Object.prototype.hasOwnProperty.call(options, name)) {
+    const value = options[name];
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? { name, ...value }
+      : { name, value };
   }
   return undefined;
 }
 
 function optionValue(option) {
-  if (!option) return null;
+  if (option === null || option === undefined) return null;
+  if (typeof option !== "object") return option;
   if (Object.prototype.hasOwnProperty.call(option, "value")) return option.value;
   return option.user ?? option.member ?? option.role ?? option.channel ?? null;
 }
@@ -21,9 +30,11 @@ export class BridgeInteraction {
     this.client = client;
     Object.assign(this, data);
     this.id = String(data.id ?? data.interaction_id ?? "");
-    this.type = data.type ?? data.interaction_type ?? "command";
+    this.token = data.token ?? null;
+    this.type = data.type ?? data.interaction_type ?? data.kind ?? "command";
+    this.kind = data.kind ?? null;
     this.commandName = data.commandName ?? data.command_name ?? data.name ?? null;
-    this.customId = data.customId ?? data.custom_id ?? null;
+    this.customId = data.customId ?? data.custom_id ?? data.name ?? null;
     this.channelId = String(data.channelId ?? data.channel_id ?? "");
     this.guildId = data.guildId ?? data.guild_id ?? data.server_id ?? null;
     this.user = data.user ?? data.author ?? null;
@@ -50,7 +61,7 @@ export class BridgeInteraction {
 
   _getTypedOption(name, expected, required) {
     const option = findOption(this.options.data, name);
-    if (!option) {
+    if (option === undefined) {
       if (required) throw new TypeError("Required interaction option is missing: " + name);
       return null;
     }
@@ -75,13 +86,15 @@ export class BridgeInteraction {
   }
 
   _getSubcommand(required) {
-    const option = (this.options.data || []).find(item => item?.type === "subcommand" || item?.type === 1);
+    const options = Array.isArray(this.options.data) ? this.options.data : [];
+    const option = options.find(item => item?.type === "subcommand" || item?.type === 1);
     if (!option && required) throw new TypeError("This interaction has no subcommand.");
     return option?.name ?? null;
   }
 
   _getSubcommandGroup(required) {
-    const option = (this.options.data || []).find(item => item?.type === "subcommand_group" || item?.type === 2);
+    const options = Array.isArray(this.options.data) ? this.options.data : [];
+    const option = options.find(item => item?.type === "subcommand_group" || item?.type === 2);
     if (!option && required) throw new TypeError("This interaction has no subcommand group.");
     return option?.name ?? null;
   }
@@ -90,14 +103,26 @@ export class BridgeInteraction {
     return ["command", "chat_input", "application_command", 2].includes(this.type);
   }
 
-  isButton() { return this.componentType === "button" || this.component_type === 2; }
-  isStringSelectMenu() { return this.componentType === "string_select" || this.component_type === 3; }
-  isModalSubmit() { return this.type === "modal_submit" || this.type === 5; }
-  isAutocomplete() { return this.type === "autocomplete" || this.type === 4; }
+  isButton() {
+    return this.type === "button" || this.componentType === "button" || this.component_type === 2;
+  }
+
+  isStringSelectMenu() {
+    return this.type === "menu" || this.componentType === "string_select" || this.component_type === 3;
+  }
+
+  isModalSubmit() {
+    return this.type === "form" || this.type === "modal_submit" || this.type === 5;
+  }
+
+  isAutocomplete() {
+    return this.type === "suggest" || this.type === "autocomplete" || this.type === 4;
+  }
 
   async reply(payload) {
     const result = await this.client._request("interactions.reply", {
       interactionId: this.id,
+      interactionToken: this.token,
       channelId: this.channelId,
       payload: normalizePayload(payload)
     });
@@ -108,6 +133,7 @@ export class BridgeInteraction {
   async deferReply(options = {}) {
     const result = await this.client._request("interactions.defer", {
       interactionId: this.id,
+      interactionToken: this.token,
       channelId: this.channelId,
       options: normalizePayload(options)
     });
@@ -118,6 +144,7 @@ export class BridgeInteraction {
   async editReply(payload) {
     const result = await this.client._request("interactions.edit_reply", {
       interactionId: this.id,
+      interactionToken: this.token,
       channelId: this.channelId,
       payload: normalizePayload(payload)
     });
@@ -128,6 +155,7 @@ export class BridgeInteraction {
   async followUp(payload) {
     return this.client._request("interactions.follow_up", {
       interactionId: this.id,
+      interactionToken: this.token,
       channelId: this.channelId,
       payload: normalizePayload(payload)
     });
@@ -136,6 +164,7 @@ export class BridgeInteraction {
   async deleteReply() {
     return this.client._request("interactions.delete_reply", {
       interactionId: this.id,
+      interactionToken: this.token,
       channelId: this.channelId
     });
   }
