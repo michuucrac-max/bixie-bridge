@@ -426,6 +426,9 @@ export class MatadorDriver {
           this.readyData = data;
           this._cacheReady(data);
           const normalized = { ...data, user: data.me ?? null };
+          // Mark the driver usable before emitting READY so handlers can register
+          // commands or respond to events immediately.
+          this.connected = true;
           try { this.emit("ready", normalized); } catch (error) { this._warn("event_handler_failed", { event: "ready", message: error.message }); }
           finish(null, {
             ready: true,
