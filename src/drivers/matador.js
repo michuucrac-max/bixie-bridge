@@ -557,6 +557,7 @@ export class MatadorDriver {
           return;
         }
         const data = frame.d && typeof frame.d === "object" ? frame.d : {};
+        let normalizedData = data;
         if (frame.t === "READY") {
           this.readyData = data;
           this._cacheReady(data);
@@ -610,6 +611,7 @@ export class MatadorDriver {
         if ((frame.t === "SERVER_CREATE" || frame.t === "SERVER_UPDATE") && data.id !== undefined) {
           const serverId = String(data.id);
           const previous = this.servers.get(serverId);
+          const mergedServer = { ...(previous || {}), ...data };
           if (Array.isArray(data.channels)) {
             const nextChannelIds = new Set(data.channels.map(channel => String(channel.id)));
             const previousChannelIds = new Set(
@@ -623,8 +625,12 @@ export class MatadorDriver {
             for (const channel of data.channels) {
               if (channel?.id !== undefined) this.channels.set(String(channel.id), channel);
             }
+            mergedServer.channels = data.channels;
+          } else if (Array.isArray(previous?.channels)) {
+            mergedServer.channels = previous.channels;
           }
-          this.servers.set(serverId, data);
+          normalizedData = mergedServer;
+          this.servers.set(serverId, mergedServer);
           if (frame.t === "SERVER_CREATE") {
             this._log("info", "server_discovered", {
               serverId, serverName: data.name ?? null, serverCount: this.servers.size
@@ -661,8 +667,8 @@ export class MatadorDriver {
           return;
         }
         try {
-          if (frame.t === "MESSAGE_UPDATE") this.emit(mapped, null, data);
-          else this.emit(mapped, data);
+          if (frame.t === "MESSAGE_UPDATE") this.emit(mapped, null, normalizedData);
+          else this.emit(mapped, normalizedData);
         } catch (error) {
           this._warn("event_handler_failed", { event: frame.t, message: error.message });
         }
