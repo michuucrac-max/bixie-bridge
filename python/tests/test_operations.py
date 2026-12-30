@@ -71,4 +71,40 @@ class CompatibilityLifecycleTests(unittest.IsolatedAsyncioTestCase):
         ])
 
 
+
+class BridgeAdapterQueueTests(unittest.IsolatedAsyncioTestCase):
+    async def test_adapter_serializes_delivery_per_target_server_and_tracks_diagnostics(self):
+        active = 0
+        max_active = 0
+
+        async def resolve_target(source, event):
+            return {"platform": "matador", "server_id": "target-server",
+                    "resource_type": "server", "resource_id": "target-server"}
+
+        async def deliver(context):
+            nonlocal active, max_active
+            active += 1
+            max_active = max(max_active, active)
+            await asyncio.sleep(0.008)
+            active -= 1
+            return {"accepted": True}
+
+        bridge_module = __import__("bixie_bridge")
+        adapter = bridge_module.BridgeAdapter(
+            source_platform="discord", target_platform="matador",
+            resolve_target=resolve_target,
+            translate=lambda event, target: {"payload": event["payload"]},
+            deliver=deliver,
+        )
+        events = [
+            server_lifecycle_event("discord", "server.updated", {"id": "source-a"}),
+            server_lifecycle_event("discord", "server.updated", {"id": "source-b"}),
+        ]
+        results = await asyncio.gather(*(adapter.handle(event) for event in events))
+        self.assertEqual([item["status"] for item in results], ["delivered", "delivered"])
+        self.assertEqual(max_active, 1)
+        self.assertEqual(adapter.diagnostics()["counters"]["delivered"], 2)
+        self.assertEqual(adapter.diagnostics()["queue"]["total_pending"], 0)
+
+
 if __name__ == "__main__": unittest.main()
