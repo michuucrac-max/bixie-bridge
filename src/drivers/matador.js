@@ -865,9 +865,10 @@ export class MatadorDriver {
           payload.guildIds !== undefined ||
           payload.serverId !== undefined ||
           payload.guildId !== undefined;
+        const singleServerId = payload.serverId ?? payload.guildId;
         const requested = payload.serverIds ?? payload.guildIds ??
-          (payload.serverId ?? payload.guildId !== undefined
-            ? [payload.serverId ?? payload.guildId]
+          (singleServerId !== undefined
+            ? [singleServerId]
             : this.testServerIds.length ? this.testServerIds : [...this.servers.keys()]);
         const serverIds = [...new Set((Array.isArray(requested) ? requested : requested == null ? [] : [requested])
           .map(value => id(value, "serverId")))];
@@ -974,11 +975,17 @@ export class MatadorDriver {
             { body, operation: name }
           ));
         }
-        return {
+        const summary = {
           scopes: scopes.map(serverId => serverId ?? "global"),
           created: results,
           unchanged: planned.filter(item => !item.create).length
         };
+        this._log("info", "commands_synchronized", {
+          serverCount: scopes.filter(serverId => serverId !== null).length,
+          created: results.length,
+          unchanged: summary.unchanged
+        });
+        return summary;
       }
       case "interactions.reply":
       case "interactions.defer":
