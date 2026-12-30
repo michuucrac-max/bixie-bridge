@@ -520,3 +520,48 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         choose.values = ["b"]
         await natives[0].handlers[("menu", "persistent:pick")](choose)
         self.assertEqual(invoked, ["persistent:approve", "b"])
+
+
+    def test_app_command_schema_handles_optional_scalar_options_and_choices(self):
+        bot = commands.Bot("!", test_server="test-server", _native_factory=lambda *_args, **_kwargs: None)
+
+        @discord.app_commands.choices(
+            mode=[
+                discord.app_commands.Choice(name="Quiet", value="quiet"),
+                discord.app_commands.Choice(name="Loud", value="loud"),
+            ]
+        )
+        @bot.tree.command(name="configure", description="Configure the bot")
+        async def configure(interaction: discord.Interaction, count: int | None = None, mode: str = "quiet"):
+            return None
+
+        definition = bot.tree.get_command("configure").to_matador()
+        self.assertEqual(
+            definition["options"],
+            [
+                {"name": "count", "about": "count", "kind": "number", "required": False},
+                {
+                    "name": "mode",
+                    "about": "mode",
+                    "kind": "text",
+                    "required": False,
+                    "choices": [
+                        {"name": "Quiet", "value": "quiet"},
+                        {"name": "Loud", "value": "loud"},
+                    ],
+                },
+            ],
+        )
+
+    def test_persistent_views_reject_generated_custom_ids(self):
+        view = discord.ui.View(timeout=None)
+        view.add_item(discord.ui.Button(
+            label="No stable ID",
+            callback=lambda *_: None,
+        ))
+        with self.assertRaises(ValueError):
+            view.to_matador()
+
+    def test_select_option_descriptions_are_not_silently_dropped(self):
+        with self.assertRaises(ValueError):
+            discord.ui.SelectOption(label="First", value="first", description="Not portable")
