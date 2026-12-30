@@ -68,6 +68,7 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
       'import { SlashCommandBuilder } from "discord.js/builders";',
       'const lazy = await import("discord.js");',
       'const sdk = require("discord.js");',
+      'import "discord.js";',
       'const note = "discord.js is mentioned in this string";'
     ].join("\n");
     await writeFile(path.join(root, "src", "index.js"), source);
@@ -80,11 +81,12 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
     const originalBackup = await readFile(backupFile, "utf8");
 
     assert.equal(applied.status, "prepared");
-    assert.equal(applied.import_specifiers_rewritten, 4);
+    assert.equal(applied.import_specifiers_rewritten, 5);
     assert.match(changed, /from "bixie-bridge\/discord"/);
     assert.match(changed, /from "bixie-bridge\/builders"/);
     assert.match(changed, /import\("bixie-bridge\/discord"\)/);
     assert.match(changed, /require\("bixie-bridge\/discord"\)/);
+    assert.match(changed, /import "bixie-bridge\/discord";/);
     assert.match(changed, /"discord\.js is mentioned in this string"/);
     assert.equal(manifest.dependencies["bixie-bridge"], "github:michuucrac-max/bixie-bridge#main");
     assert.equal(Object.hasOwn(manifest.dependencies, "discord.js"), false);
