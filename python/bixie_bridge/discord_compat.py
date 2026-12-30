@@ -1,0 +1,570 @@
+"""Initial discord.py / Pycord-style compatibility layer for Bixie Bridge.
+
+This is an intentionally small source facade. It currently supports basic client
+lifecycle, ready/message events, prefix commands, text replies and simple embeds.
+It does not claim full discord.py or Pycord compatibility.
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+import os
+import shlex
+from collections import defaultdict
+from typing import Any, Callable
+
+
+class BridgeCompatibilityError(RuntimeError):
+    """Raised when source-SDK behavior has no safe destination equivalent."""
+
+
+class Intents:
+    """Compatibility container for common discord.py intent names.
+
+    Matador's current bot SDK does not expose Discord's intent bitset. This
+    object keeps source code imports working; it does not enable extra events.
+    """
+
+    _NAMES = (
+        "guilds", "members", "moderation", "emojis_and_stickers",
+        "integrations", "webhooks", "invites", "voice_states",
+        "presences", "messages", "reactions", "typing",
+        "dm_messages", "dm_reactions", "dm_typing", "message_content",
+        "guild_scheduled_events", "auto_moderation"
+    )
+
+    def __init__(self, **values: bool) -> None:
+        for name in self._NAMES:
+            setattr(self, name, bool(values.get(name, False)))
+
+    @classmethod
+    def none(cls) -> "Intents":
+        return cls()
+
+    @classmethod
+    def all(cls) -> "Intents":
+        return cls(**{name: True for name in cls._NAMES})
+
+    @classmethod
+    def default(cls) -> "Intents":
+        return cls(guilds=True, messages=True, reactions=True, dm_messages=True)
+
+    @classmethod
+    def message_content_intent(cls) -> "Intents":
+        return cls.default()
+
+    def copy(self) -> "Intents":
+        return type(self)(**{name: getattr(self, name) for name in self._NAMES})
+
+
+class Colour:
+    def __init__(self, value: int = 0) -> None:
+        self.value = int(value) & 0xFFFFFF
+
+    def __int__(self) -> int:
+        return self.value
+
+    @classmethod
+    def from_rgb(cls, red: int, green: int, blue: int) -> "Colour":
+        return cls((int(red) << 16) | (int(green) << 8) | int(blue))
+
+    @classmethod
+    def from_str(cls, value: str) -> "Colour":
+        return cls(int(value.strip().lstrip("#"), 16))
+
+    @classmethod
+    def default(cls) -> "Colour":
+        return cls(0)
+
+
+Color = Colour
+
+
+class Embed:
+    def __init__(
+        self, *, title: str | None = None, description: str | None = None,
+        colour: Colour | int | None = None, color: Colour | int | None = None,
+        url: str | None = None, **_: Any
+    ) -> None:
+        self.title = title
+        self.description = description
+        selected = colour if colour is not None else color
+        self.colour = selected if isinstance(selected, Colour) else Colour(selected or 0)
+        self.url = url
+        self.fields: list[dict[str, Any]] = []
+        self.footer: dict[str, Any] = {}
+        self.author: dict[str, Any] = {}
+        self.timestamp: Any = None
+
+    def add_field(self, *, name: str, value: Any, inline: bool = True) -> "Embed":
+        self.fields.append({"name": str(name), "value": str(value), "inline": bool(inline)})
+        return self
+
+    def set_footer(self, *, text: str | None = None, **kwargs: Any) -> "Embed":
+        self.footer = {"text": text, **kwargs}
+        return self
+
+    def set_author(self, *, name: str, **kwargs: Any) -> "Embed":
+        self.author = {"name": name, **kwargs}
+        return self
+
+    def to_matador_card(self) -> dict[str, Any]:
+        card: dict[str, Any] = {}
+        if self.title is not None:
+            card["title"] = str(self.title)
+        if self.description is not None:
+            card["text"] = str(self.description)
+        if self.colour.value:
+            card["color"] = "#{:06x}".format(self.colour.value)
+        if self.fields:
+            card["fields"] = [
+                {"name": field["name"], "value": field["value"]}
+                for field in self.fields
+            ]
+        # Fields with no known Matador equivalent are kept visible as warnings,
+        # rather than silently inventing an approximation.
+        unsupported = []
+        if self.url:
+            unsupported.append("embed.url")
+        if self.footer:
+            unsupported.append("embed.footer")
+        if self.author:
+            unsupported.append("embed.author")
+        if self.timestamp:
+            unsupported.append("embed.timestamp")
+        if unsupported:
+            raise BridgeCompatibilityError(
+                "Matador cards cannot preserve: " + ", ".join(unsupported)
+            )
+        return card
+
+
+class Object:
+    def __init__(self, id: str | int) -> None:
+        self.id = str(id)
+
+
+class _Entity:
+    def __init__(self, data: dict[str, Any] | None = None) -> None:
+        self._data = dict(data or {})
+        self.id = str(self._data.get("id", ""))
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self._data[name]
+        except KeyError as error:
+            raise AttributeError(name) from error
+
+
+class User(_Entity):
+    @property
+    def name(self) -> str:
+        return str(self._data.get("name") or self._data.get("username") or "")
+
+    @property
+    def display_name(self) -> str:
+        return str(self._data.get("display_name") or self.name)
+
+    @property
+    def mention(self) -> str:
+        return "<@{}>".format(self.id)
+
+
+class Guild(_Entity):
+    def __init__(self, bot: "Client", data: dict[str, Any] | None = None) -> None:
+        super().__init__(data)
+        self._bot = bot
+        self.name = str(self._data.get("name") or "")
+
+    def get_channel(self, channel_id: str | int) -> "TextChannel | None":
+        return self._bot.get_channel(channel_id)
+
+
+class TextChannel(_Entity):
+    def __init__(
+        self, bot: "Client", data: dict[str, Any] | None = None,
+        channel_id: str | int | None = None
+    ) -> None:
+        super().__init__(data)
+        if channel_id is not None:
+            self.id = str(channel_id)
+        self._bot = bot
+        self.name = str(self._data.get("name") or "")
+
+    async def send(
+        self, content: str | None = None, *, embed: Embed | None = None,
+        embeds: list[Embed] | None = None, **kwargs: Any
+    ) -> "Message":
+        return await self._bot._send(self.id, content, embed=embed, embeds=embeds, **kwargs)
+
+
+class Message(_Entity):
+    def __init__(self, bot: "Client", data: dict[str, Any]) -> None:
+        super().__init__(data)
+        self._bot = bot
+        self.content = str(data.get("content") or "")
+        self.channel_id = str(data.get("channel_id") or data.get("channel", {}).get("id", ""))
+        self.author = User(data.get("author") or {})
+        self.channel = bot.get_channel(self.channel_id) or TextChannel(bot, channel_id=self.channel_id)
+        server_id = data.get("server_id") or data.get("guild_id")
+        raw_server = bot._server_data(server_id) if server_id else None
+        self.guild = Guild(bot, raw_server) if raw_server else None
+
+    async def reply(
+        self, content: str | None = None, *, embed: Embed | None = None,
+        embeds: list[Embed] | None = None, **kwargs: Any
+    ) -> "Message":
+        return await self._bot._send(
+            self.channel_id, content, embed=embed, embeds=embeds,
+            reply_to=self.id, **kwargs
+        )
+
+    async def edit(
+        self, content: str | None = None, *, embed: Embed | None = None,
+        embeds: list[Embed] | None = None, **kwargs: Any
+    ) -> "Message":
+        native = self._bot._require_native()
+        payload = self._bot._message_fields(content, embed=embed, embeds=embeds, **kwargs)
+        result = await native.messages.edit(self.channel_id, self.id, **payload)
+        return Message(self._bot, dict(result))
+
+    async def delete(self) -> Any:
+        return await self._bot._require_native().messages.delete(self.channel_id, self.id)
+
+
+class Context:
+    def __init__(self, bot: "Bot", message: Message, prefix: str, command: "Command") -> None:
+        self.bot = bot
+        self.message = message
+        self.prefix = prefix
+        self.command = command
+        self.author = message.author
+        self.user = message.author
+        self.channel = message.channel
+        self.guild = message.guild
+        self.invoked_with = command.name
+
+    async def send(self, content: str | None = None, **kwargs: Any) -> Message:
+        return await self.channel.send(content, **kwargs)
+
+    async def reply(self, content: str | None = None, **kwargs: Any) -> Message:
+        return await self.message.reply(content, **kwargs)
+
+
+class Command:
+    def __init__(
+        self, callback: Callable[..., Any], *, name: str,
+        aliases: tuple[str, ...] = (), description: str | None = None
+    ) -> None:
+        self.callback = callback
+        self.name = name
+        self.aliases = aliases
+        self.description = description or inspect.getdoc(callback) or ""
+
+
+class Client:
+    def __init__(
+        self, *, intents: Intents | None = None, test_server: str | None = None,
+        _native_factory: Callable[..., Any] | None = None, **options: Any
+    ) -> None:
+        if options:
+            unsupported = ", ".join(sorted(options))
+            raise BridgeCompatibilityError("Unsupported Client options: " + unsupported)
+        self.intents = intents or Intents.default()
+        self.test_server = test_server or os.environ.get("MATADOR_TEST_SERVER_ID")
+        self._native_factory = _native_factory
+        self._native: Any = None
+        self._token: str | None = None
+        self._events: dict[str, Callable[..., Any]] = {}
+        self._listeners: dict[str, list[Callable[..., Any]]] = defaultdict(list)
+        self.user: User | None = None
+        self.guilds: list[Guild] = []
+        self._ready = asyncio.Event()
+
+    def event(self, callback: Callable[..., Any] | None = None):
+        def register(function: Callable[..., Any]):
+            name = function.__name__
+            if not name.startswith("on_"):
+                raise TypeError("Event callbacks must be named on_<event>.")
+            self._events[name] = function
+            setattr(self, name, function)
+            return function
+        return register(callback) if callback is not None else register
+
+    def add_listener(self, callback: Callable[..., Any], name: str | None = None) -> None:
+        event_name = name or callback.__name__
+        if not event_name.startswith("on_"):
+            raise TypeError("Listener names must use the on_<event> form.")
+        self._listeners[event_name].append(callback)
+
+    def remove_listener(self, callback: Callable[..., Any], name: str | None = None) -> None:
+        event_name = name or callback.__name__
+        listeners = self._listeners.get(event_name, [])
+        if callback in listeners:
+            listeners.remove(callback)
+
+    async def _emit(self, name: str, *args: Any) -> None:
+        callback = self._events.get(name)
+        callbacks = ([callback] if callback else []) + list(self._listeners.get(name, []))
+        for handler in callbacks:
+            result = handler(*args)
+            if inspect.isawaitable(result):
+                await result
+
+    def get_guild(self, guild_id: str | int) -> Guild | None:
+        data = self._server_data(guild_id)
+        return Guild(self, data) if data else None
+
+    def get_channel(self, channel_id: str | int) -> TextChannel | None:
+        native = self._native
+        cache = getattr(native, "cache", None)
+        if cache is not None:
+            data = cache.channel(str(channel_id))
+            if data:
+                return TextChannel(self, data)
+        return None
+
+    def get_user(self, user_id: str | int) -> User | None:
+        native = self._native
+        cache = getattr(native, "cache", None)
+        if cache is not None:
+            for relation in getattr(cache, "relations", {}).values():
+                user = relation.get("user", {})
+                if str(user.get("id")) == str(user_id):
+                    return User(user)
+            for server in getattr(cache, "servers", {}).values():
+                for member in server.get("members", []):
+                    user = member.get("user", {})
+                    if str(user.get("id")) == str(user_id):
+                        return User(user)
+        return None
+
+    def _server_data(self, guild_id: str | int | None) -> dict[str, Any] | None:
+        if guild_id is None or self._native is None:
+            return None
+        cache = getattr(self._native, "cache", None)
+        return cache.server(str(guild_id)) if cache is not None else None
+
+    async def wait_until_ready(self) -> None:
+        await self._ready.wait()
+
+    def is_ready(self) -> bool:
+        return self._ready.is_set()
+
+    def _require_native(self) -> Any:
+        if self._native is None:
+            raise RuntimeError("The Matador driver is not connected yet.")
+        return self._native
+
+    def _make_native(self, token: str) -> Any:
+        factory = self._native_factory
+        if factory is None:
+            try:
+                from matador import Bot as MatadorBot
+            except ImportError as error:
+                raise RuntimeError(
+                    "Install the Matador driver with: pip install 'bixie-bridge[matador]'"
+                ) from error
+            factory = MatadorBot
+        options = {}
+        if self.test_server:
+            options["test_server"] = self.test_server
+        return factory(token, **options)
+
+    def _bind_native(self, native: Any) -> None:
+        native.on("READY")(self._native_ready)
+        native.on("MESSAGE_CREATE")(self._native_message)
+        native.on("MESSAGE_UPDATE")(self._native_message_update)
+        native.on("MESSAGE_DELETE")(self._native_message_delete)
+        native.on("SERVER_CREATE")(self._native_server_join)
+        native.on("SERVER_DELETE")(self._native_server_remove)
+        native.on("CHANNEL_CREATE")(self._native_channel_create)
+        native.on("CHANNEL_DELETE")(self._native_channel_delete)
+        native.on("MEMBER_JOIN")(self._native_member_join)
+        native.on("MEMBER_LEAVE")(self._native_member_remove)
+
+    async def _native_ready(self, data: dict[str, Any]) -> None:
+        me = data.get("me") if isinstance(data, dict) else None
+        self.user = User(me) if me else None
+        cache = getattr(self._native, "cache", None)
+        self.guilds = [
+            Guild(self, server)
+            for server in getattr(cache, "servers", {}).values()
+        ] if cache is not None else []
+        self._ready.set()
+        await self._emit("on_ready")
+
+    async def _native_message(self, data: dict[str, Any]) -> None:
+        await self._emit("on_message", Message(self, dict(data)))
+
+    async def _native_message_update(self, data: dict[str, Any]) -> None:
+        await self._emit("on_message_edit", Message(self, dict(data)))
+
+    async def _native_message_delete(self, data: dict[str, Any]) -> None:
+        await self._emit("on_message_delete", Message(self, dict(data)))
+
+    async def _native_server_join(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_join", Guild(self, dict(data)))
+
+    async def _native_server_remove(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_remove", Guild(self, dict(data)))
+
+    async def _native_channel_create(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_channel_create", TextChannel(self, dict(data)))
+
+    async def _native_channel_delete(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_channel_delete", TextChannel(self, dict(data)))
+
+    async def _native_member_join(self, data: dict[str, Any]) -> None:
+        member = data.get("member", data)
+        await self._emit("on_member_join", _Entity(member))
+
+    async def _native_member_remove(self, data: dict[str, Any]) -> None:
+        member = data.get("member", data)
+        await self._emit("on_member_remove", _Entity(member))
+
+    def _message_fields(
+        self, content: str | None = None, *, embed: Embed | None = None,
+        embeds: list[Embed] | None = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        unsupported = [name for name in ("file", "files", "attachments", "view", "stickers") if kwargs.get(name)]
+        if unsupported:
+            raise BridgeCompatibilityError(
+                "The current Matador driver cannot preserve: " + ", ".join(unsupported)
+            )
+        payload: dict[str, Any] = {}
+        if content is not None:
+            payload["content"] = str(content)
+        cards = []
+        if embed is not None:
+            cards.append(embed.to_matador_card())
+        for item in embeds or []:
+            if not isinstance(item, Embed):
+                raise TypeError("embeds must contain Bridge Embed objects.")
+            cards.append(item.to_matador_card())
+        if cards:
+            payload["cards"] = cards
+        allowed = {"reply_to", "private"}
+        extra = {key: value for key, value in kwargs.items() if key in allowed}
+        unknown = set(kwargs) - allowed - {"file", "files", "attachments", "view", "stickers"}
+        if unknown:
+            raise BridgeCompatibilityError("Unsupported message options: " + ", ".join(sorted(unknown)))
+        payload.update(extra)
+        return payload
+
+    async def _send(
+        self, channel_id: str, content: str | None = None, *,
+        embed: Embed | None = None, embeds: list[Embed] | None = None,
+        **kwargs: Any
+    ) -> Message:
+        fields = self._message_fields(content, embed=embed, embeds=embeds, **kwargs)
+        result = await self._require_native().messages.send(channel_id, **fields)
+        return Message(self, dict(result))
+
+    async def start(self, token: str, *, reconnect: bool = True) -> None:
+        if not isinstance(token, str) or not token.strip():
+            raise ValueError("A Matador bot token is required.")
+        self._token = token
+        self._native = self._make_native(token)
+        self._bind_native(self._native)
+        await self._native.start()
+
+    async def close(self) -> None:
+        if self._native is not None:
+            await self._native.close()
+
+    def run(self, token: str, **_: Any) -> None:
+        try:
+            asyncio.run(self.start(token))
+        except KeyboardInterrupt:
+            pass
+
+
+class Bot(Client):
+    def __init__(self, command_prefix: str | tuple[str, ...] | list[str], **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        if not isinstance(command_prefix, (str, tuple, list)):
+            raise TypeError("command_prefix must be a string or a sequence of strings.")
+        self.command_prefix = command_prefix
+        self._commands: dict[str, Command] = {}
+
+    def command(
+        self, name: str | None = None, *, aliases: list[str] | tuple[str, ...] = (),
+        description: str | None = None, **options: Any
+    ):
+        if options:
+            unsupported = ", ".join(sorted(options))
+            raise BridgeCompatibilityError("Unsupported command options: " + unsupported)
+
+        def register(callback: Callable[..., Any]) -> Callable[..., Any]:
+            command_name = name or callback.__name__.replace("_", " ")
+            command = Command(
+                callback, name=command_name,
+                aliases=tuple(str(alias) for alias in aliases),
+                description=description
+            )
+            for key in (command_name, *command.aliases):
+                normalized = key.casefold()
+                if normalized in self._commands:
+                    raise ValueError("Command or alias already registered: " + key)
+                self._commands[normalized] = command
+            return callback
+
+        return register
+
+    def get_command(self, name: str) -> Command | None:
+        return self._commands.get(str(name).casefold())
+
+    async def _native_message(self, data: dict[str, Any]) -> None:
+        message = Message(self, dict(data))
+        if self._events.get("on_message") or self._listeners.get("on_message"):
+            await self._emit("on_message", message)
+        else:
+            await self.process_commands(message)
+
+    async def process_commands(self, message: Message) -> None:
+        if self.user and message.author.id == self.user.id:
+            return
+        prefixes = (self.command_prefix,) if isinstance(self.command_prefix, str) else tuple(self.command_prefix)
+        prefix = next((item for item in prefixes if message.content.startswith(item)), None)
+        if not prefix:
+            return
+        body = message.content[len(prefix):].strip()
+        if not body:
+            return
+        try:
+            parts = shlex.split(body)
+        except ValueError:
+            return
+        command = self.get_command(parts[0])
+        if command is None:
+            return
+        context = Context(self, message, prefix, command)
+        parameters = list(inspect.signature(command.callback).parameters.values())[1:]
+        raw_args = parts[1:]
+        args: list[Any] = []
+        for index, parameter in enumerate(parameters):
+            if parameter.kind is inspect.Parameter.KEYWORD_ONLY:
+                value = " ".join(raw_args[index:])
+                args.append(self._convert(value, parameter.annotation))
+                break
+            if index >= len(raw_args):
+                if parameter.default is inspect.Parameter.empty:
+                    return
+                break
+            args.append(self._convert(raw_args[index], parameter.annotation))
+        result = command.callback(context, *args)
+        if inspect.isawaitable(result):
+            await result
+
+    @staticmethod
+    def _convert(value: str, annotation: Any) -> Any:
+        if annotation in (inspect.Parameter.empty, str):
+            return value
+        if annotation is int:
+            return int(value)
+        if annotation is float:
+            return float(value)
+        if annotation is bool:
+            return value.casefold() in {"1", "true", "yes", "on"}
+        return value
