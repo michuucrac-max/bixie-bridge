@@ -820,31 +820,40 @@ class Client:
                 except asyncio.CancelledError:
                     raise
                 except Exception:
-                    current = None
-                if isinstance(current, list):
-                    matches = [
-                        item for item in current
-                        if item.get("name") == definition["name"] and
-                        str(item.get("server_id", item.get("server")) or "") == server_id
-                    ]
-                    if matches:
-                        if len(matches) == 1:
-                            prior = matches[0]
-                            prior_about = prior.get("about") or prior.get("description")
-                            prior_options = prior.get("options") or []
-                            if (
-                                prior_about == definition["about"] and
-                                prior_options == definition.get("options", [])
-                            ):
-                                self.logger.info(
-                                    "Matador accepted command %s in server %s despite a lost response.",
-                                    definition["name"], server_id,
-                                )
-                                return False
-                        raise BridgeCompatibilityError(
-                            "A different command named '" + definition["name"] +
-                            "' appeared in server '" + server_id + "' during retry recovery."
-                        )
+                    self.logger.exception(
+                        "Could not verify whether Matador accepted command %s in server %s; "
+                        "refusing to repeat an uncertain write.",
+                        definition["name"], server_id,
+                    )
+                    raise
+                if not isinstance(current, list):
+                    raise BridgeCompatibilityError(
+                        "Could not verify command registration state after a transient write failure; "
+                        "refusing to risk a duplicate."
+                    )
+                matches = [
+                    item for item in current
+                    if item.get("name") == definition["name"] and
+                    str(item.get("server_id", item.get("server")) or "") == server_id
+                ]
+                if matches:
+                    if len(matches) == 1:
+                        prior = matches[0]
+                        prior_about = prior.get("about") or prior.get("description")
+                        prior_options = prior.get("options") or []
+                        if (
+                            prior_about == definition["about"] and
+                            prior_options == definition.get("options", [])
+                        ):
+                            self.logger.info(
+                                "Matador accepted command %s in server %s despite a lost response.",
+                                definition["name"], server_id,
+                            )
+                            return False
+                    raise BridgeCompatibilityError(
+                        "A different command named '" + definition["name"] +
+                        "' appeared in server '" + server_id + "' during retry recovery."
+                    )
 
                 delay = min(0.5 * (2 ** attempt), 5.0)
                 self.logger.warning(
