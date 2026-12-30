@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-This document separates the existing data translators from the newer bot portability runtime. A field converter does not automatically mean a complete event handler, command system or production driver exists.
+This document separates data translators from the bot portability runtime. A field converter does not automatically mean a complete event handler, command system or platform driver exists.
 
 ## Migration runtime status
 
@@ -9,10 +9,10 @@ This document separates the existing data translators from the newer bot portabi
 | Project inspection CLI | Available | Read-only scan of supported source files and dependency manifests |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions and simple builders |
-| Callback driver contract | Available | Connect, disconnect and operation callbacks; no production Matador driver yet |
+| Matador REST/Gateway driver | Early alpha | Mocked transport tests; live end-to-end validation still required |
+| Callback driver contract | Available | For custom integrations and future platform drivers |
 | Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
-| Production Discord destination driver | Not implemented | Requires native SDK integration and end-to-end testing |
-| Production Matador destination driver | Not implemented | Requires native SDK/API integration and end-to-end testing |
+| Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
 | Automatic source rewriting | Not implemented | Future codemods must be opt-in and limited to mechanical changes |
 
 ## Runtime API coverage
@@ -20,21 +20,33 @@ This document separates the existing data translators from the newer bot portabi
 | API area | Current facade | Status |
 | --- | --- | --- |
 | Client construction and login lifecycle | Client with explicit driver | Partial |
-| Client ready and message event dispatch | Basic normalized events | Partial |
+| Client ready and basic message event dispatch | Normalized Gateway events | Partial |
 | Collection cache helpers | Collection | Partial |
-| Text message send/reply/edit/delete | Driver operation contract and message wrapper | Partial |
-| Channel fetch/create/update/delete | Basic wrappers and driver operation contract | Partial |
-| Guild fetch and basic channel/role creation | Basic wrappers and driver operation contract | Partial |
-| Simple embeds | Title, description, colour, URL, timestamp, author, footer, image, thumbnail and fields | Partial |
-| Buttons and action rows | Basic JSON builders only | Review required; destination support is not implemented |
-| Interaction events and responses | Basic option getters, reply/defer/edit/follow-up methods | Partial; semantics depend on the destination driver |
-| Application command manager | Basic set/fetch dispatch surface | Partial; native command schemas and registration are driver-specific |
-| Slash command builders and full interaction lifecycle | Not implemented | Not supported yet |
-| Voice, audio and stage sessions | Not implemented | Unsupported |
-| Webhooks | Not implemented | Unsupported |
-| Full permissions and overwrite semantics | Translator exists, runtime integration incomplete | Review required |
+| Text message send/reply/edit/delete | REST operations | Partial |
+| Simple embeds/cards | Title, text, colour and fields | Partial |
+| Buttons and string menus | Basic components | Partial; no full interaction-state equivalence |
+| Interaction replies | Reply, defer, edit and delete | Partial |
+| Public interaction follow-up | Sent as a separate channel message | Partial; not tied to the original interaction |
+| Private interaction follow-up | No equivalent | Unsupported |
+| Channel cache/create/update/delete | READY cache and basic REST operations | Partial |
+| Guild cache/fetch | READY cache only | Partial |
+| Role create/update/delete | Explicit permission and colour conversion | Partial |
+| Member role add/remove | REST operation mapping | Partial |
+| Command registration | Discord command options mapped to Matador schema | Partial; test-server scope required by default |
+| File and attachment transfer | Not implemented | Unsupported |
+| Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
+| Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
 
-The facade and driver contract are not a drop-in replacement for every discord.js class or method.
+The facade and driver are not a drop-in replacement for every discord.js class or method.
+
+## Driver safeguards
+
+- The Matador driver uses a separate Matador bot token.
+- Command replacement is limited to `testServerId` by default. Global replacement needs explicit opt-in.
+- Unsupported permission bits cause role conversion to fail instead of being silently dropped.
+- Unsupported attachment and component payloads fail visibly.
+- The current Gateway driver reports a disconnect; it does not automatically reconnect.
+- These transport tests use mocks; live account testing remains outstanding.
 
 ## Existing data translators
 
@@ -63,27 +75,23 @@ The facade and driver contract are not a drop-in replacement for every discord.j
 | 16 — media | forum | Downgraded; media-specific settings are not preserved |
 | Other | — | Unsupported |
 
-Channel-create payloads currently contain the channel name and kind. Parent IDs, position, topics, slow mode and platform-specific settings require additional destination operations.
-
 ### Messages and cards
 
 | Discord | Matador | Notes |
 | --- | --- | --- |
-| Message text | Card text | Basic text conversion |
+| Message text | Message content | Basic text conversion |
 | Embed title | Card title | Bounded by supported title length |
 | Embed description | Card text | Bounded before conversion |
 | Embed colour | Card colour | RGB integer to hex |
-| Embed fields | Card fields | Up to 25 simple name/value fields |
-| Attachments and stickers | — | Not copied by the current translator |
+| Embed fields | Card fields | Simple name/value fields |
+| Attachments and stickers | — | Not copied |
 | Embed media and platform metadata | — | Warning returned |
-| Matador cards | Discord embeds | Title, text, colour and simple fields only |
-| Matador components and attachments | — | Warning returned |
 
 ## Permissions
 
-The permission table is intentionally conservative. Permission bits are not portable by their numeric position. New mappings should be added only after platform documentation and test-server behavior confirm an equivalent.
+Permission bits are not portable by their numeric position. Only explicitly mapped capabilities may be translated. Unmapped bits must be reported; never replace a missing permission with a broader one.
 
-The shared source is permissions.v1.json.
+The shared mapping source is `permissions.v1.json`.
 
 | Capability | Discord bit | Matador bit |
 | --- | ---: | ---: |
@@ -101,21 +109,6 @@ The shared source is permissions.v1.json.
 | Connect | 20 | 20 |
 | Speak | 21 | 21 |
 
-Unmapped bits must be reported; never replace a missing permission with a broader one.
-
 ## Low-level event adapter
 
-Both language runtimes retain an SDK-neutral BridgeAdapter that validates envelopes, guards echoes and duplicates, resolves resource IDs, invokes host translators and delegates delivery. It is useful for event exchange between separate running clients but does not perform whole-bot migration.
-
-## Not yet portable automatically
-
-- member lifecycle and profile changes;
-- member role assignments and channel permission overwrites;
-- reactions, threads and message history;
-- voice state, calls and stage sessions;
-- moderation actions;
-- webhooks and scheduled events;
-- binary attachment, sticker and media transfer;
-- fully equivalent command registration and advanced interaction components.
-
-Every capability needs a real destination driver implementation and end-to-end tests before it can be described as supported.
+Both language runtimes retain an SDK-neutral BridgeAdapter that validates envelopes, guards echoes and duplicates, resolves resource IDs, invokes host translators and delegates delivery. It remains useful for event exchange between separate running clients but is not the bot migration runtime.
