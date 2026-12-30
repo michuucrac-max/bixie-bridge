@@ -12,7 +12,8 @@ import {
 } from "./builders.js";
 
 export { Collection } from "./collection.js";
-export { BridgeDriverError, CallbackDriver } from "./driver.js";
+import { BridgeDriverError, CallbackDriver } from "./driver.js";
+export { BridgeDriverError, CallbackDriver };
 export { BridgeInteraction } from "./interaction.js";
 export {
   ApplicationCommandOptionType,
