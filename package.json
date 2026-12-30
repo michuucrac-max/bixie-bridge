@@ -19,7 +19,8 @@
     "./compat": "./src/compat/index.js",
     "./driver": "./src/compat/driver.js",
     "./matador": "./src/drivers/matador.js",
-    "./migrator": "./src/migrator/analyzer.js"
+    "./migrator": "./src/migrator/analyzer.js",
+    "./builders": "./src/compat/builders.js"
   },
   "files": [
     "src/",
