@@ -227,6 +227,7 @@ export class MatadorDriver {
     testServerId = null,
     allowGlobalCommands = false,
     connectionTimeout = 15000,
+    heartbeatMs = 30000,
     maxRetries = 2,
     fetchImpl = globalThis.fetch,
     WebSocketImpl = null,
@@ -241,6 +242,8 @@ export class MatadorDriver {
     this.testServerId = testServerId ? String(testServerId) : null;
     this.allowGlobalCommands = Boolean(allowGlobalCommands);
     this.connectionTimeout = Math.max(1000, Number(connectionTimeout) || 15000);
+    this.heartbeatMs = Math.max(0, Number(heartbeatMs) || 0);
+    this.heartbeatTimer = null;
     this.maxRetries = Math.max(0, Math.min(5, Number(maxRetries) || 0));
     this.fetchImpl = fetchImpl;
     this.WebSocketImpl = WebSocketImpl;
@@ -336,6 +339,30 @@ export class MatadorDriver {
     }
   }
 
+  _startHeartbeat(socket) {
+    this._stopHeartbeat();
+    if (!this.heartbeatMs || typeof socket.ping !== "function") return;
+    this.heartbeatTimer = setInterval(() => {
+      if (socket !== this.socket || socket.readyState !== 1) {
+        this._stopHeartbeat();
+        return;
+      }
+      try {
+        socket.ping(error => {
+          if (error) this._warn("gateway_heartbeat_failed", { message: error.message });
+        });
+      } catch (error) {
+        this._warn("gateway_heartbeat_failed", { message: error?.message || String(error) });
+      }
+    }, this.heartbeatMs);
+    this.heartbeatTimer.unref?.();
+  }
+
+  _stopHeartbeat() {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+
   async connect({ token, emit } = {}) {
     if (this.connected) return {
       ready: true,
@@ -366,6 +393,9 @@ export class MatadorDriver {
         clearTimeout(timer);
         if (error) {
           this.connected = false;
+          this._stopHeartbeat();
+          this.token = null;
+          this.emit = null;
           try { socket.close(); } catch {}
           reject(error);
         } else {
@@ -376,6 +406,8 @@ export class MatadorDriver {
       const timer = setTimeout(() => {
         finish(new BridgeDriverError("Timed out waiting for Matador READY event.", { operation: "connect" }));
       }, this.connectionTimeout);
+
+      socket.on("open", () => this._startHeartbeat(socket));
 
       socket.on("message", raw => {
         let frame;
@@ -444,6 +476,7 @@ export class MatadorDriver {
 
       socket.on("close", (code, reason) => {
         this.connected = false;
+        this._stopHeartbeat();
         if (!settled) {
           finish(new BridgeDriverError("Matador Gateway closed before READY (code " + code + ").", {
             operation: "connect"
@@ -461,6 +494,7 @@ export class MatadorDriver {
 
   async disconnect() {
     this.connected = false;
+    this._stopHeartbeat();
     const socket = this.socket;
     this.socket = null;
     this.token = null;
