@@ -20,7 +20,8 @@
     "./driver": "./src/compat/driver.js",
     "./matador": "./src/drivers/matador.js",
     "./migrator": "./src/migrator/analyzer.js",
-    "./builders": "./src/compat/builders.js"
+    "./builders": "./src/compat/builders.js",
+    "./migrator/apply": "./src/migrator/apply.js"
   },
   "files": [
     "src/",
@@ -38,7 +39,7 @@
     "ws": "^8.18.0"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/cli.js",
+    "check": "node --check src/index.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/migrator/apply.js && node --check src/cli.js",
     "analyze": "node ./src/cli.js inspect .",
     "test": "node --test"
   },
