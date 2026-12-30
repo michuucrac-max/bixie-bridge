@@ -30,11 +30,13 @@ The manifests currently use version `0.3.0`. The `release.yml` workflow runs onl
 After the first-time setup is complete, create and push a tag matching the manifests, for example:
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Do not create the tag until registry names, publisher settings and the npm bootstrap credential are ready. Package versions are immutable; publish a new version for every change.
+
+Release packages include the public contributor attribution in [CREDITS.md](../CREDITS.md), Python package data and package metadata.
 
 ## Release contents
 
