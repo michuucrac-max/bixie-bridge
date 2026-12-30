@@ -411,12 +411,14 @@ class Client:
         shard: tuple[int, int] | None = None,
         log_level: str | int | None = None,
         log_stream: Any = None,
+        command_sync_retries: int = 3,
         _native_factory: Callable[..., Any] | None = None, **options: Any
     ) -> None:
         if options:
             unsupported = ", ".join(sorted(options))
             raise BridgeCompatibilityError("Unsupported Client options: " + unsupported)
         self.logger = configure_logging(log_level, log_stream)
+        self.command_sync_retries = max(0, min(5, int(command_sync_retries)))
         self.intents = intents or Intents.default()
 
         configured_servers = test_servers
@@ -782,6 +784,78 @@ class Client:
             native._handle("command", command_name)(make_handler(app_command.callback))
             self._registered_app_commands.add(command_name)
 
+    async def _create_app_command_with_retry(
+        self, native: Any, app_id: str, server_id: str,
+        definition: dict[str, Any]
+    ) -> bool:
+        """Create one command, retrying transient failures without duplicating writes."""
+        fields = {
+            "name": definition["name"],
+            "about": definition["about"],
+            "server": server_id,
+        }
+        if "options" in definition:
+            fields["options"] = definition["options"]
+
+        for attempt in range(self.command_sync_retries + 1):
+            try:
+                await native.commands.create(app_id, **fields)
+                return True
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                status = getattr(error, "status", None)
+                retryable = (
+                    status == 429 or (isinstance(status, int) and status >= 500) or
+                    isinstance(error, (OSError, asyncio.TimeoutError)) or
+                    isinstance(getattr(error, "__cause__", None), (OSError, asyncio.TimeoutError))
+                )
+                if not retryable or attempt >= self.command_sync_retries:
+                    raise
+
+                # The server may have accepted the POST even if its response was
+                # lost. Re-read the scoped registry before sending the POST again.
+                try:
+                    current = await native.commands.list(app_id)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    current = None
+                if isinstance(current, list):
+                    matches = [
+                        item for item in current
+                        if item.get("name") == definition["name"] and
+                        str(item.get("server_id", item.get("server")) or "") == server_id
+                    ]
+                    if matches:
+                        if len(matches) == 1:
+                            prior = matches[0]
+                            prior_about = prior.get("about") or prior.get("description")
+                            prior_options = prior.get("options") or []
+                            if (
+                                prior_about == definition["about"] and
+                                prior_options == definition.get("options", [])
+                            ):
+                                self.logger.info(
+                                    "Matador accepted command %s in server %s despite a lost response.",
+                                    definition["name"], server_id,
+                                )
+                                return False
+                        raise BridgeCompatibilityError(
+                            "A different command named '" + definition["name"] +
+                            "' appeared in server '" + server_id + "' during retry recovery."
+                        )
+
+                delay = min(0.5 * (2 ** attempt), 5.0)
+                self.logger.warning(
+                    "Temporary failure creating slash command %s in server %s (attempt %d/%d): %s; retrying in %.1fs.",
+                    definition["name"], server_id, attempt + 1,
+                    self.command_sync_retries + 1, error, delay,
+                )
+                await asyncio.sleep(delay)
+
+        return False
+
     async def _sync_app_commands(
         self, tree: Any, *, guild: Any = None,
         guilds: list[Any] | tuple[Any, ...] | set[Any] | None = None
@@ -902,15 +976,10 @@ class Client:
             for server_id, app_command, definition, should_create in prepared:
                 if not should_create:
                     continue
-                fields = {
-                    "name": definition["name"],
-                    "about": definition["about"],
-                    "server": server_id,
-                }
-                if "options" in definition:
-                    fields["options"] = definition["options"]
-                await native.commands.create(app_id, **fields)
-                created += 1
+                if await self._create_app_command_with_retry(
+                    native, app_id, server_id, definition
+                ):
+                    created += 1
 
             self._pending_app_command_tree = None
             self.logger.info(
