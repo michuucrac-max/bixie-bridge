@@ -398,8 +398,8 @@ export class MatadorDriver {
           const result = await this.fetchImpl(url, init);
           if (result.status === 429) {
             const retry = result.headers?.get?.("Retry-After");
-            const seconds = Number(retry);
-            const date = retry && !Number.isFinite(seconds) ? Date.parse(retry) : NaN;
+            const seconds = retry !== null && retry !== "" ? Number(retry) : NaN;
+            const date = retry !== null && retry !== "" && !Number.isFinite(seconds) ? Date.parse(retry) : NaN;
             const delay = Number.isFinite(seconds) ? Math.max(0, seconds) * 1000
               : Number.isFinite(date) ? Math.max(0, date - Date.now()) : Math.min(250 * (2 ** attempt), 4000);
             this._rateLimitUntil.set(bucketKey, Date.now() + delay);
@@ -427,8 +427,8 @@ export class MatadorDriver {
       const retryableResponse = response.status === 429 || (method === "GET" && response.status >= 500);
       if (retryableResponse && attempt < this.maxRetries) {
         const retryHeader = response.headers?.get?.("Retry-After");
-        const seconds = Number(retryHeader);
-        const retryDate = retryHeader && !Number.isFinite(seconds) ? Date.parse(retryHeader) : NaN;
+        const seconds = retryHeader !== null && retryHeader !== "" ? Number(retryHeader) : NaN;
+        const retryDate = retryHeader !== null && retryHeader !== "" && !Number.isFinite(seconds) ? Date.parse(retryHeader) : NaN;
         const serverDelay = Number.isFinite(seconds) ? Math.max(0, seconds) * 1000
           : Number.isFinite(retryDate) ? Math.max(0, retryDate - Date.now()) : NaN;
         const delay = response.status === 429 && Number.isFinite(serverDelay)
@@ -721,6 +721,7 @@ export class MatadorDriver {
             ) this.channels.delete(channelId);
           }
           this.servers.delete(serverId);
+          this._rateLimitUntil.delete("server:" + serverId);
           this._log("info", "server_removed", { serverId, serverCount: this.servers.size });
         }
 
