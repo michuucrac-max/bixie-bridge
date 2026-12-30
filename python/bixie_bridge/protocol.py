@@ -5,10 +5,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Any, Mapping
+import re
 
 SPEC = "bixie-bridge"
 VERSION = 1
-PLATFORMS = {"discord", "matador"}
+PLATFORM_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
+
+
+def is_platform_id(value: Any) -> bool:
+    return isinstance(value, str) and len(value) <= 64 and bool(PLATFORM_PATTERN.fullmatch(value))
 RESOURCE_TYPES = {"server", "role", "channel", "message", "member", "reaction"}
 EVENT_TYPES = {
     "role.created", "role.updated", "role.deleted",
@@ -46,7 +51,7 @@ def validate_envelope(value: Mapping[str, Any]) -> dict[str, Any]:
     source = value.get("source")
     if not isinstance(source, Mapping):
         raise ValueError("source must be a mapping.")
-    if source.get("platform") not in PLATFORMS:
+    if not is_platform_id(source.get("platform")):
         raise ValueError("source.platform must be discord or matador.")
     if source.get("resource_type") not in RESOURCE_TYPES:
         raise ValueError("source.resource_type is not supported.")
