@@ -46,7 +46,9 @@ def discord_message_to_matador_cards(message: Mapping[str, Any]) -> dict[str, An
         ]
         if len(fields_value) > 25:
             warnings.append("embed_fields_truncated")
-        if embed.get("image") or embed.get("thumbnail") or embed.get("video") or (embed.get("author") or {}).get("icon_url") if isinstance(embed.get("author"), Mapping) else False:
+        embed_author = embed.get("author") if isinstance(embed.get("author"), Mapping) else {}
+        embed_footer = embed.get("footer") if isinstance(embed.get("footer"), Mapping) else {}
+        if embed.get("image") or embed.get("thumbnail") or embed.get("video") or embed_author.get("icon_url") or embed_footer.get("icon_url"):
             warnings.append("discord_embed_media_not_supported_in_matador_card")
         card: dict[str, Any] = {
             "title": _text(embed.get("title") or f"Discord embed {index + 1}", 256)
