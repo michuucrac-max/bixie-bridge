@@ -123,13 +123,13 @@ async def ping(ctx):
 bot.run("MATADOR_BOT_TOKEN")
 ~~~
 
-The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings and does not register slash commands. Test in a disposable server before switching a real bot.
+The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings. It also supports a limited flat `app_commands` surface. Register slash commands in `setup_hook` with `await self.tree.sync(guild=discord.Object(id=TEST_SERVER_ID))`; this requires the same explicit test-server id in `test_server` or `MATADOR_TEST_SERVER_ID`. Bridge creates missing commands individually and refuses conflicting names without deleting or replacing them. Test in a disposable server before switching a real bot.
 
 ## Recognised source SDKs
 
 The scanner recognises discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia.
 
-The existing discord.js subset has a JavaScript compatibility facade. An initial Python facade now supports a limited shared discord.py / Pycord surface: Client, prefix commands, READY and message events, simple text messages, replies and embeds. It does not support slash commands, cogs, views/components, attachments, voice or the full object model. The other SDKs appear in the preflight report for assessment but are not yet executable through Bridge. In particular, the shared Python import name used by discord.py and Pycord cannot identify the distribution on its own; declare the dependency in pyproject.toml or requirements.txt.
+The existing discord.js subset has a JavaScript compatibility facade. An initial Python facade now supports a limited shared discord.py / Pycord surface: Client, prefix commands, READY and message events, simple text messages, replies and embeds. It supports flat slash commands and basic interaction responses, but not cogs, views/components, context menus, command groups, attachments, voice or the full object model. The other SDKs appear in the preflight report for assessment but are not yet executable through Bridge. In particular, the shared Python import name used by discord.py and Pycord cannot identify the distribution on its own; declare the dependency in pyproject.toml or requirements.txt.
 
 See [FRAMEWORKS.md](FRAMEWORKS.md) for the staged adapter plan.
 
