@@ -60,8 +60,29 @@ test("analyzer recognises major Discord SDKs across languages without claiming r
     assert.ok(ids.includes("JDA"));
     assert.ok(ids.includes("DiscordGo"));
     assert.ok(ids.includes("Serenity"));
-    assert.ok(report.detected_frameworks.every(item => item.runtime === "planned"));
-    assert.equal(report.framework_summary.preflight_only, ids.length);
+    assert.equal(report.detected_frameworks.find(item => item.id === "py-cord")?.runtime, "partial");
+    assert.ok(report.detected_frameworks
+      .filter(item => ["nextcord", "hikari", "JDA", "DiscordGo", "Serenity"].includes(item.id))
+      .every(item => item.runtime === "planned"));
+    assert.equal(
+      report.framework_summary.preflight_only,
+      report.detected_frameworks.filter(item => item.runtime !== "partial").length
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("ambiguous discord imports are reported without guessing the Python distribution", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-discord-import-"));
+  try {
+    await writeFile(path.join(root, "bot.py"), "import discord\n");
+    const report = await analyzeProject(root);
+    assert.ok(report.detected_frameworks.some(item =>
+      item.id === "discord-python-unknown" && item.runtime === "partial"
+    ));
+    assert.equal(report.detected_sdks.discord_py, true);
+    assert.equal(report.detected_sdks.discord_js, false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
