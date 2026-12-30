@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bixie-bridge"
-version = "0.1.0"
-description = "Open-source, SDK-neutral Discord and Matador compatibility library"
+version = "0.2.0"
+description = "Open-source bot portability and API compatibility toolkit for Discord and Matador"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Bixie project contributors" }]
-keywords = ["discord", "matador", "bridge", "adapter", "protocol"]
+keywords = ["discord", "matador", "bridge", "bot-migration", "compatibility", "adapter"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
