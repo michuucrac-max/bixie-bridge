@@ -1,6 +1,6 @@
 {
   "name": "bixie-bridge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Open-source bot portability and API compatibility toolkit for Discord and Matador",
   "type": "module",
   "main": "src/index.js",
@@ -25,7 +25,8 @@
     "./migrator/apply": "./src/migrator/apply.js",
     "./queue": "./src/core/task-queue.js",
     "./diagnostics": "./src/core/diagnostics.js",
-    "./events": "./src/adapters/lifecycle.js"
+    "./events": "./src/adapters/lifecycle.js",
+    "./universal": "./src/universal.js"
   },
   "files": [
     "src/",
@@ -44,7 +45,7 @@
     "ws": "^8.23.4"
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/core/task-queue.js && node --check src/core/diagnostics.js && node --check src/adapters/lifecycle.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/migrator/frameworks.js && node --check src/migrator/apply.js && node --check src/cli.js",
+    "check": "node --check src/index.js && node --check src/core/task-queue.js && node --check src/core/diagnostics.js && node --check src/universal.js && node --check src/adapters/lifecycle.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/migrator/frameworks.js && node --check src/migrator/apply.js && node --check src/cli.js",
     "analyze": "node ./src/cli.js inspect .",
     "test": "node --test"
   },
