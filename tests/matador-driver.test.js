@@ -86,6 +86,44 @@ test("MatadorDriver authenticates Gateway and normalizes READY and messages", as
   assert.equal(calls[0].url.endsWith("/api/v1/bot"), true);
 });
 
+test("MatadorDriver keeps guild and channel caches isolated across server lifecycle events", async () => {
+  const driver = new MatadorDriver({
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async () => response({ id: "app-1" })
+  });
+  await driver.connect({ token: "token", emit: () => {} });
+
+  const socket = FakeWebSocket.instances.at(-1);
+  const send = (t, d) => socket.emit("message", Buffer.from(JSON.stringify({ t, d })));
+
+  assert.equal(driver.servers.has("server-1"), true);
+  assert.equal(driver.channels.has("channel-1"), true);
+
+  send("SERVER_CREATE", {
+    id: "server-2",
+    name: "Second server",
+    channels: [{ id: "channel-2", server_id: "server-2", name: "general" }]
+  });
+  assert.equal(driver.servers.has("server-2"), true);
+  assert.equal(driver.channels.has("channel-2"), true);
+
+  send("SERVER_UPDATE", {
+    id: "server-2",
+    name: "Second server renamed",
+    channels: [{ id: "channel-3", server_id: "server-2", name: "updates" }]
+  });
+  assert.equal(driver.channels.has("channel-2"), false);
+  assert.equal(driver.channels.has("channel-3"), true);
+
+  send("SERVER_DELETE", { id: "server-2" });
+  assert.equal(driver.servers.has("server-2"), false);
+  assert.equal(driver.channels.has("channel-3"), false);
+  assert.equal(driver.servers.has("server-1"), true);
+  assert.equal(driver.channels.has("channel-1"), true);
+
+  await driver.disconnect();
+});
+
 test("MatadorDriver translates messages and creates commands independently in several servers", async () => {
   const requests = [];
   const driver = new MatadorDriver({
