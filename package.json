@@ -10,7 +10,8 @@
     "./permissions": "./src/translators/permissions.js",
     "./roles": "./src/translators/roles.js",
     "./channels": "./src/translators/channels.js",
-    "./messages": "./src/translators/messages.js"
+    "./messages": "./src/translators/messages.js",
+    "./adapter": "./src/adapters/router.js"
   },
   "files": [
     "src/",
@@ -20,7 +21,9 @@
     "LICENSE",
     "docs/"
   ],
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "check": "node --check src/index.js",
     "test": "node --test"
