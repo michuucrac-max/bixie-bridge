@@ -1,12 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { detectFrameworks } from "./frameworks.js";
 
 const SKIP_DIRS = new Set([
   ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", ".bixie-bridge-backups",
   "coverage", ".next", ".nuxt", ".cache", "__pycache__", ".venv", "venv",
   ".tox", ".mypy_cache", ".pytest_cache"
 ]);
-const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py"]);
+const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".lua"]);
 const MAX_SOURCE_BYTES = 1024 * 1024;
 
 const FEATURE_RULES = [
@@ -87,6 +88,37 @@ function countMatches(source, expression) {
   return [...source.matchAll(expression)].length;
 }
 
+async function readManifestTexts(root, packageJson, pyproject) {
+  const values = {
+    node: packageJson ? JSON.stringify(packageJson) : "",
+    python: pyproject || ""
+  };
+  const names = [
+    "requirements.txt", "requirements-dev.txt", "setup.cfg", "setup.py",
+    "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml", "go.mod",
+    "composer.json"
+  ];
+  try {
+    const entries = await readdir(root, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile() && entry.name.endsWith(".csproj")) names.push(entry.name);
+    }
+  } catch {}
+  for (const name of names) {
+    try {
+      const value = await readFile(path.join(root, name), "utf8");
+      if (["requirements.txt", "requirements-dev.txt", "setup.cfg", "setup.py"].includes(name)) {
+        values.python += "\n" + value;
+      } else {
+        values.other = (values.other || "") + "\n" + value;
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return values;
+}
+
 async function walk(directory, files) {
   let entries;
   try {
@@ -107,7 +139,7 @@ async function walk(directory, files) {
   }
 }
 
-function detectPlatforms(sources, packageJson, pyproject) {
+function detectPlatforms(sources, packageJson, pyproject, frameworks = []) {
   const text = sources.join("\n");
   const dependencies = {
     ...(packageJson?.dependencies || {}),
@@ -115,19 +147,24 @@ function detectPlatforms(sources, packageJson, pyproject) {
     ...(packageJson?.optionalDependencies || {})
   };
   const dependencyNames = Object.keys(dependencies);
-  const hasDiscordJs = dependencyNames.includes("discord.js") || /from\s*["']discord\.js["']|require\s*\(\s*["']discord\.js["']/.test(text);
-  const hasDiscordPy = /(?:from\s+discord(?:\.|\s+)|import\s+discord\b)/.test(text);
+  const hasDiscordJs = frameworks.some(item => item.id === "discord.js");
+  const hasDiscordPy = frameworks.some(item => [
+    "discord.py", "py-cord", "nextcord", "disnake", "hikari",
+    "interactions.py", "discord-python-unknown"
+  ].includes(item.id));
+  const hasDiscord = frameworks.length > 0 || hasDiscordJs || hasDiscordPy;
   const hasMatador = /(?:from\s+matador\s+import|import\s+matador\b|matador-chat)/.test(text)
     || /matador-chat/.test(pyproject || "");
   const found = [];
-  if (hasDiscordJs || hasDiscordPy) found.push("discord");
+  if (hasDiscord) found.push("discord");
   if (hasMatador) found.push("matador");
   return {
     source_platform: found.length === 1 ? found[0] : found.length > 1 ? "mixed" : "unknown",
     detected_sdks: {
       discord_js: hasDiscordJs,
       discord_py: hasDiscordPy,
-      matador: hasMatador
+      matador: hasMatador,
+      discord_frameworks: frameworks.map(item => item.id)
     },
     dependencies: {
       package_json: dependencyNames,
@@ -169,7 +206,9 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
     if (error.code !== "ENOENT") throw error;
   }
 
-  const detected = detectPlatforms(sourceContents, packageJson, pyproject);
+  const manifests = await readManifestTexts(root, packageJson, pyproject);
+  const frameworks = detectFrameworks(sourceContents, manifests);
+  const detected = detectPlatforms(sourceContents, packageJson, pyproject, frameworks);
   const features = [];
   for (const rule of FEATURE_RULES) {
     const occurrences = sourceContents.reduce((sum, source) => sum + countMatches(source, rule.pattern), 0);
@@ -216,6 +255,12 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
       files: relativeFiles
     },
     ...detected,
+    detected_frameworks: frameworks,
+    framework_summary: {
+      detected: frameworks.length,
+      with_partial_runtime: frameworks.filter(item => item.runtime === "partial").length,
+      preflight_only: frameworks.filter(item => item.runtime !== "partial").length
+    },
     target_platform: targetPlatform,
     features,
     summary: {
@@ -240,6 +285,7 @@ export function formatAnalysisReport(report) {
     "",
     "Project: " + report.project.name,
     "Source: " + report.source_platform,
+    "Frameworks: " + (report.detected_frameworks?.map(item => item.name).join(", ") || "none identified"),
     "Target: " + (report.target_platform || "not selected"),
     "Files scanned: " + report.scanned.source_files,
     ""
