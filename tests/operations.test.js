@@ -75,3 +75,33 @@ test("JavaScript compatibility facade exports lifecycle event names", () => {
   assert.equal(Events.GuildMemberAdd, "guildMemberAdd");
   assert.equal(Events.MessageReactionAdd, "messageReactionAdd");
 });
+
+
+test("BridgeAdapter serializes deliveries per target server and tracks diagnostics", async () => {
+  let active = 0;
+  let maxActive = 0;
+  const adapter = new BridgeAdapter({
+    sourcePlatform: "discord",
+    targetPlatform: "matador",
+    resolveTarget: async () => ({
+      platform: "matador", server_id: "target-server", resource_type: "server", resource_id: "target-server"
+    }),
+    translate: async event => ({ payload: event.payload }),
+    deliver: async () => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise(resolve => setTimeout(resolve, 8));
+      active -= 1;
+      return { accepted: true };
+    }
+  });
+  const events = [
+    serverLifecycleEvent("discord", "server.updated", { id: "source-a" }),
+    serverLifecycleEvent("discord", "server.updated", { id: "source-b" })
+  ];
+  const results = await Promise.all(events.map(event => adapter.handle(event)));
+  assert.deepEqual(results.map(item => item.status), ["delivered", "delivered"]);
+  assert.equal(maxActive, 1);
+  assert.equal(adapter.diagnostics().counters.delivered, 2);
+  assert.equal(adapter.diagnostics().queue.totalPending, 0);
+});
