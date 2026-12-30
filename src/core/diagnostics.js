@@ -15,7 +15,14 @@ export function createDiagnosticReport({
       id: String(server?.id ?? ""), name: server?.name == null ? null : String(server.name)
     })) },
     channels: { count: channelList.length },
-    command_sync: Array.from(commandSync || []).map(item => ({ ...item })),
+    command_sync: Array.from(commandSync || []).map(item => ({
+      server_id: item.server_id == null ? null : String(item.server_id),
+      status: item.status == null ? null : String(item.status),
+      created: Number.isFinite(item.created) ? item.created : null,
+      unchanged: Number.isFinite(item.unchanged) ? item.unchanged : null,
+      attempts: Number.isFinite(item.attempts) ? item.attempts : null,
+      updated_at: item.updated_at ?? null
+    })),
     queue: queue && typeof queue.snapshot === "function" ? queue.snapshot() : queue,
     counters: { ...counters }, capabilities: Array.from(capabilities || []).map(String),
     last_event: lastEvent ? { name: String(lastEvent.name ?? lastEvent), at: lastEvent.at ?? null } : null,
