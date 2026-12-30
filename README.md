@@ -16,7 +16,7 @@ Bridge should reduce porting work; it cannot make two platforms identical or pro
 
 ## Current development milestone
 
-The current 0.3.0 source includes:
+The current 0.4.0 source includes:
 
 - A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
@@ -26,8 +26,11 @@ The current 0.3.0 source includes:
 - Slash-command builders and an environment-selected Matator driver, so basic bots can keep their usual Discord.js-shaped imports.
 - A callback driver contract for custom or future platform integrations.
 - The original bidirectional event protocol, data translators, permission map, identity map and deduplication helpers.
+- A callback-driven universal connector runtime with extensible platform identifiers.
+- Streaming attachment transfer with file-count and size limits, safe filenames, MIME filters, SHA-256 checks and idempotency keys.
+- An installer that generates a separate `bixie-bridge.js` / `bixie-bridge.py` entry file and `bixie-bridge.config.json` manifest.
 
-**Framework catalogue:** Bridge can identify popular source SDKs such as discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia. For all entries except the existing partial discord.js facade, recognition is currently for scanning and migration planning only; dedicated runtime adapters still need to be implemented and tested. See [Framework support](docs/FRAMEWORKS.md).\n\n**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, file transfer, voice, advanced interactions, automatic source rewriting, a Matator-Python-to-Discord facade and a native Discord destination driver are still incomplete. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
+**Framework catalogue:** Bridge can identify popular source SDKs such as discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia. For all entries except the existing partial discord.js facade, recognition is currently for scanning and migration planning only; dedicated runtime adapters still need to be implemented and tested. See [Framework support](docs/FRAMEWORKS.md).\n\n**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, automatic source rewriting, voice, advanced interactions, a Matator-Python-to-Discord facade and native file download/upload support in every platform driver are still incomplete. The generic file-transfer engine requires a native connector for each platform. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
 
 ## Installation
 
@@ -48,6 +51,20 @@ python -m pip install ./path/to/bixie-bridge
 ~~~
 
 Requirements: Node.js 22+ and Python 3.11+.
+
+## Create the separate Bridge file
+
+From your bot project's directory, generate the connection manifest and a separate entry file:
+
+~~~bash
+npx bixie-bridge install . --from discord --to matador --language javascript
+~~~
+
+Use `--language python` or `--language both` as appropriate. The installer creates `bixie-bridge.config.json` and `bixie-bridge.js` / `bixie-bridge.py`. Existing files are preserved; use `--force` only when you intend to replace them. The file can be generated before either platform client is connected.
+
+The generated file is the Bridge entry point, not a bot token or a platform client. Your application passes native source and target connector objects to `createBridge()`, then calls `await bridge.connect()` from the bot process. A connector implements the platform-specific event, resource lookup, message delivery and (when enabled) file download/upload methods. The manifest stores only platform names and transfer limits, never credentials.
+
+For a source checkout, use `node ./src/cli.js install . --from discord --to matador`. For Python, use `python -m bixie_bridge.universal install . --from discord --to matador`.
 
 ## Inspect a bot before migrating
 
@@ -81,7 +98,7 @@ After the npm package is published, a JavaScript project that imports from the m
 ~~~json
 {
   "dependencies": {
-    "discord.js": "npm:bixie-bridge@0.3.0"
+    "discord.js": "npm:bixie-bridge@0.4.0"
   }
 }
 ~~~
