@@ -9,9 +9,9 @@ This is different from synchronising two running bots. A migrated bot should run
 The first compatibility milestone includes:
 
 - a read-only project scanner and migration preflight report;
-- a JavaScript compatibility facade for a useful initial subset of discord.js;
+- a JavaScript compatibility facade for an initial subset of discord.js;
 - a callback-based platform driver contract;
-- basic message, channel, guild, collection and embed-builder surfaces;
+- basic message, channel, guild, collection, interaction-response and builder surfaces;
 - tests for the runtime contract and scanner.
 
 It does **not** yet include a production-ready Matador driver, full discord.js coverage, or the inverse Matador-Python-to-Discord runtime. The scanner does not rewrite source files. Do not treat a successful scan as proof that the project can run unchanged.
@@ -20,65 +20,27 @@ It does **not** yet include a production-ready Matador driver, full discord.js c
 
 From the project directory:
 
-```bash
-npx bixie-bridge inspect . 
+~~~bash
+npx bixie-bridge inspect .
 npx bixie-bridge inspect . --json --report bridge-report.json
-```
+~~~
 
 Run a directional preflight:
 
-```bash
+~~~bash
 npx bixie-bridge migrate --from discord --to matador .
 npx bixie-bridge migrate --from matador --to discord .
-```
+~~~
 
-The current `migrate` command is deliberately read-only. It identifies SDK usage and classifies detected features as partial, review-required or unsupported. It does not install packages, edit manifests, rewrite files or run the bot.
+The current migrate command is deliberately read-only. It identifies SDK usage and classifies features as partial, review-required or unsupported. It does not install packages, edit manifests, rewrite files or run the bot.
 
 ## JavaScript compatibility surface
 
-The package exposes an initial Discord.js-shaped facade at `bixie-bridge/discord`:
+The package exposes an initial Discord.js-shaped facade at bixie-bridge/discord. It includes a limited Client, event, message, channel, guild, collection, builder and interaction surface. It is not a drop-in replacement for all discord.js APIs.
 
-```js
-import {
-  Client,
-  GatewayIntentBits,
-  EmbedBuilder,
-  CallbackDriver
-} from "bixie-bridge/discord";
+The current surface requires an explicitly supplied platform driver. The driver receives native event subscriptions and handles operation names such as messages.create and interactions.reply. A production Matador driver and a production Discord driver have not been implemented yet.
 
-const driver = new CallbackDriver({
-  platform: "matador",
-  capabilities: ["messages.create", "channels.fetch"],
-  connect: async ({ token, emit }) => {
-    // A Matador driver connects using the native Matador SDK/API and
-    // calls emit("messageCreate", discordCompatibleMessage) for events.
-    await connectToYourMatadorRuntime({ token, emit });
-  },
-  request: async (operation, payload) => {
-    // Delegate the operation to the native Matador SDK/API.
-    return callYourMatadorRuntime(operation, payload);
-  },
-  disconnect: async () => disconnectYourMatadorRuntime()
-});
-
-const client = new Client({
-  driver,
-  intents: [GatewayIntentBits.GuildMessages]
-});
-
-client.on("messageCreate", async message => {
-  const embed = new EmbedBuilder()
-    .setTitle("Received")
-    .setDescription(message.content);
-  await message.channel.send({ embeds: [embed] });
-});
-
-await client.login(process.env.MATADOR_TOKEN);
-```
-
-The functions named `connectToYourMatadorRuntime`, `callYourMatadorRuntime` and `disconnectYourMatadorRuntime` are placeholders for a real platform driver; they are not Bridge exports. The example shows the contract, not a working connection to Matador yet.
-
-A driver must:
+A future driver must:
 1. authenticate using its own platform credentials;
 2. subscribe to native events and normalize them to the documented compatibility event shape;
 3. implement only operations it can actually perform;
