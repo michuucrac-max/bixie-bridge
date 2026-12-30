@@ -71,12 +71,13 @@ The JavaScript facade currently exposes an initial discord.js-shaped surface fro
 - Client, Events, GatewayIntentBits and Partials;
 - a Map-based Collection with common helpers;
 - wrappers for basic messages, channels and guilds;
-- simple EmbedBuilder, ButtonBuilder and ActionRowBuilder payload builders;
-- CallbackDriver as the explicit connection and operation boundary.
+- simple EmbedBuilder, ButtonBuilder, ActionRowBuilder and slash/context command builders;
+- a Matador REST/Gateway driver selectable through BIXIE_BRIDGE_TARGET=matador;
+- CallbackDriver as the custom connection and operation boundary.
 
 The surface is intentionally incomplete. Each new method requires a driver contract, a compatibility note and tests.
 
-The inverse Matador-Python-to-Discord facade and production drivers are roadmap work, not current capabilities.
+The Matador driver is early alpha and has mocked-transport tests, not live account validation. The inverse Matator-Python-to-Discord facade and a native Discord destination driver are roadmap work, not current capabilities.
 
 ## Driver request model
 
