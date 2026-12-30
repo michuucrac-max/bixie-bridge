@@ -86,16 +86,17 @@ test("MatadorDriver authenticates Gateway and normalizes READY and messages", as
   assert.equal(calls[0].url.endsWith("/api/v1/bot"), true);
 });
 
-test("MatadorDriver translates message cards, components and command definitions", async () => {
+test("MatadorDriver translates messages and creates commands independently in several servers", async () => {
   const requests = [];
   const driver = new MatadorDriver({
-    testServerId: "server-1",
+    testServerIds: ["server-1", "server-2"],
     WebSocketImpl: FakeWebSocket,
     fetchImpl: async (url, init) => {
       requests.push({ url: String(url), init });
       const path = new URL(String(url)).pathname;
       if (path.endsWith("/bot")) return response({ id: "app-1" });
-      return response({ id: "created-1", channel_id: "channel-1", content: "ok" });
+      if (path.endsWith("/commands") && init.method === "GET") return response([]);
+      return response({ id: "created-1" });
     }
   });
   await driver.connect({ token: "token", emit: () => {} });
@@ -124,17 +125,29 @@ test("MatadorDriver translates message cards, components and command definitions
       options: [{ name: "name", description: "Name", type: 3, required: true }]
     }]
   });
-  const commandRequest = requests.at(-1);
-  assert.equal(new URL(commandRequest.url).searchParams.get("server"), "server-1");
-  assert.deepEqual(JSON.parse(commandRequest.init.body), [{
-    name: "ping",
-    about: "Check the bot",
-    options: [{ name: "name", about: "Name", kind: "text", required: true }]
-  }]);
+  const commandRequests = requests.filter(item =>
+    new URL(item.url).pathname.endsWith("/commands") && item.init.method === "POST"
+  );
+  assert.equal(commandRequests.length, 2);
+  assert.deepEqual(commandRequests.map(item => JSON.parse(item.init.body)), [
+    {
+      name: "ping",
+      about: "Check the bot",
+      options: [{ name: "name", about: "Name", kind: "text", required: true }],
+      server_id: "server-1"
+    },
+    {
+      name: "ping",
+      about: "Check the bot",
+      options: [{ name: "name", about: "Name", kind: "text", required: true }],
+      server_id: "server-2"
+    }
+  ]);
+  assert.equal(commandRequests.every(item => !new URL(item.url).searchParams.has("server")), true);
   await driver.disconnect();
 });
 
-test("MatadorDriver blocks global command replacement by default", async () => {
+test("MatadorDriver blocks global command registration by default", async () => {
   const driver = new MatadorDriver({
     WebSocketImpl: FakeWebSocket,
     fetchImpl: async () => response({ id: "app-1" })
@@ -144,6 +157,36 @@ test("MatadorDriver blocks global command replacement by default", async () => {
     driver.request("commands.sync", { commands: [] }),
     /Command sync is blocked/
   );
+  await driver.disconnect();
+});
+
+test("MatadorDriver detects scoped conflicts before writing to any server", async () => {
+  const requests = [];
+  const driver = new MatadorDriver({
+    testServerIds: ["server-1", "server-2"],
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async (url, init) => {
+      requests.push({ url: String(url), init });
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith("/bot")) return response({ id: "app-1" });
+      if (path.endsWith("/commands") && init.method === "GET") {
+        return response([{
+          name: "ping", about: "Different description", options: [], server_id: "server-2"
+        }]);
+      }
+      return response({ id: "should-not-be-created" });
+    }
+  });
+  await driver.connect({ token: "token", emit: () => {} });
+  await assert.rejects(
+    driver.request("commands.sync", {
+      commands: [{ name: "ping", description: "Ping", options: [] }]
+    }),
+    /server server-2 already has a different command/
+  );
+  assert.equal(requests.filter(item =>
+    new URL(item.url).pathname.endsWith("/commands") && item.init.method === "POST"
+  ).length, 0);
   await driver.disconnect();
 });
 
