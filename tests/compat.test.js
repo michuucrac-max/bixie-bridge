@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ActionRowBuilder,
+  ApplicationCommandOptionType,
   ButtonBuilder,
   BridgeInteraction,
   Client,
@@ -9,6 +10,7 @@ import {
   EmbedBuilder,
   Events,
   GatewayIntentBits,
+  SlashCommandBuilder,
   CallbackDriver
 } from "../src/compat/index.js";
 
@@ -165,4 +167,46 @@ test("Collection implements the commonly used cache helpers", () => {
   assert.equal(values.find(value => value.active).active, true);
   assert.deepEqual([...values.filter(value => value.active).keys()], ["a"]);
   assert.deepEqual(values.map(value => value.active), [true, false]);
+});
+
+
+test("SlashCommandBuilder creates Discord-shaped option definitions", () => {
+  const command = new SlashCommandBuilder()
+    .setName("greet")
+    .setDescription("Greet a person")
+    .addStringOption(option => option
+      .setName("name")
+      .setDescription("Who to greet")
+      .setRequired(true)
+      .addChoices({ name: "Bixie", value: "bixie" }));
+
+  assert.deepEqual(command.toJSON(), {
+    type: 1,
+    options: [{
+      type: ApplicationCommandOptionType.String,
+      name: "name",
+      description: "Who to greet",
+      required: true,
+      choices: [{ name: "Bixie", value: "bixie" }]
+    }],
+    name: "greet",
+    description: "Greet a person"
+  });
+});
+
+test("Client can select the Matador driver from environment without source changes", () => {
+  const previousTarget = process.env.BIXIE_BRIDGE_TARGET;
+  const previousServer = process.env.MATADOR_TEST_SERVER_ID;
+  try {
+    process.env.BIXIE_BRIDGE_TARGET = "matador";
+    process.env.MATADOR_TEST_SERVER_ID = "safe-test-server";
+    const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+    assert.equal(client.driver.constructor.name, "MatadorDriver");
+    assert.equal(client.driver.testServerId, "safe-test-server");
+  } finally {
+    if (previousTarget === undefined) delete process.env.BIXIE_BRIDGE_TARGET;
+    else process.env.BIXIE_BRIDGE_TARGET = previousTarget;
+    if (previousServer === undefined) delete process.env.MATADOR_TEST_SERVER_ID;
+    else process.env.MATADOR_TEST_SERVER_ID = previousServer;
+  }
 });
