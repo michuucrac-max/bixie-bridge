@@ -233,7 +233,7 @@ def create_universal_bridge(*, source, target, source_platform: str | None = Non
 
     limits = config.get("attachments", {})
     file_transfer = None
-    if limits.get("enabled", True):
+    if limits.get("enabled", False):
         if not callable(getattr(source, "download_attachment", None)) or not callable(getattr(target, "upload_attachment", None)):
             raise TypeError("File transfer is enabled but source.download_attachment() and target.upload_attachment() are required.")
         file_transfer = AttachmentTransferManager(
@@ -251,6 +251,8 @@ def create_universal_bridge(*, source, target, source_platform: str | None = Non
         if attachments is not None and not isinstance(attachments, list):
             raise TypeError("translation.attachments must be a list.")
         if attachments:
+            if file_transfer is None:
+                raise TypeError("This bridge has file attachments, but file transfer is disabled or no connector is configured.")
             moved = await file_transfer.transfer_many(attachments, context)
             translation["attachments"] = [item["attachment"] for item in moved]
             translation["attachment_transfer"] = {"count": len(moved), "total_bytes": sum(item["size"] for item in moved)}
