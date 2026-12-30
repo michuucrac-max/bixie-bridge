@@ -1,4 +1,6 @@
 import test from "node:test";
+import DiscordDefault from "../src/compat/discord.js";
+import * as RootBridge from "../src/index.js";
 import assert from "node:assert/strict";
 import {
   ActionRowBuilder,
@@ -209,4 +211,12 @@ test("Client can select the Matador driver from environment without source chang
     if (previousServer === undefined) delete process.env.MATADOR_TEST_SERVER_ID;
     else process.env.MATADOR_TEST_SERVER_ID = previousServer;
   }
+});
+
+
+test("compatibility API is exposed through named and default package exports", () => {
+  assert.equal(DiscordDefault.Client, Client);
+  assert.equal(RootBridge.Client, Client);
+  assert.equal(RootBridge.default.Client, Client);
+  assert.equal(typeof RootBridge.SlashCommandBuilder, "function");
 });
