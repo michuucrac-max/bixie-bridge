@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { KeyedTaskQueue, createDiagnosticReport, diagnoseProject,
-  serverLifecycleEvent, memberLifecycleEvent, reactionLifecycleEvent, evaluatePermissions } from "../src/index.js";
+  serverLifecycleEvent, memberLifecycleEvent, reactionLifecycleEvent, evaluatePermissions, Events } from "../src/index.js";
 
 test("per-server queue isolates work and honors priority", async () => {
   const queue = new KeyedTaskQueue({ maxPendingPerKey: 3 });
@@ -65,4 +65,13 @@ test("permission evaluator checks host-resolved bitfields conservatively", () =>
   assert.equal(ok.allowed, true);
   const denied = evaluatePermissions("discord", String(1n << 3n), String(1n << 28n));
   assert.equal(denied.allowed, false); assert.deepEqual(denied.missing.granted, ["MANAGE_ROLES"]);
+});
+
+
+test("JavaScript compatibility facade exports lifecycle event names", () => {
+  assert.equal(Events.RoleCreate, "roleCreate");
+  assert.equal(Events.RoleUpdate, "roleUpdate");
+  assert.equal(Events.RoleDelete, "roleDelete");
+  assert.equal(Events.GuildMemberAdd, "guildMemberAdd");
+  assert.equal(Events.MessageReactionAdd, "messageReactionAdd");
 });
