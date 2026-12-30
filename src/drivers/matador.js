@@ -753,7 +753,6 @@ export class MatadorDriver {
       };
       this._reconnectDelayResolve = finish;
       this._reconnectTimer = setTimeout(finish, delayMs);
-      this._reconnectTimer.unref?.();
     });
   }
 
