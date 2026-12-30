@@ -52,11 +52,11 @@ A bot using the main `discord.js` package entry point can reduce source changes 
 }
 ~~~
 
-Then configure the target and test server:
+Then configure the Matador destination (no server IDs are required):
 
 ~~~env
 BIXIE_BRIDGE_TARGET=matador
-MATADOR_TEST_SERVER_IDS=server-id-one,server-id-two
+
 ~~~
 
 The existing token environment variable passed to `client.login(...)` must contain the Matador bot token. The variable name and login call can stay unchanged.
@@ -86,7 +86,7 @@ The driver uses the optional `ws` dependency for Gateway transport, sends period
 
 Bridge's command sync uses the Matador individual command-creation endpoint. With no server IDs, it discovers every server from Gateway READY, preflights each scope and creates only missing commands. SERVER_CREATE events register the same definitions in newly joined servers. The older `testServerIds` / `MATADOR_TEST_SERVER_IDS` settings remain optional development allow-lists. Global command creation is off unless explicitly enabled.
 
-The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It sends Gateway heartbeats but does not reconnect automatically yet; a closed connection is reported to the host.
+The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It sends Gateway heartbeats, retries transient startup failures and reconnects after unexpected Gateway disconnections with capped exponential backoff. It exposes structured logs and lifecycle events.
 
 ## Recovery and logging
 
