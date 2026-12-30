@@ -356,6 +356,9 @@ class DiscordInteraction:
         self.user = User(raw_user)
         self.guild_id = getattr(native, "server_id", None)
         self.channel_id = getattr(native, "channel_id", None)
+        self.values = list(getattr(native, "values", []) or [])
+        raw_message = getattr(native, "message", None)
+        self.message = Message(client, dict(raw_message)) if isinstance(raw_message, dict) else None
         self.guild = client.get_guild(self.guild_id) if self.guild_id else None
         self.channel = (
             client.get_channel(self.channel_id) or
@@ -392,6 +395,7 @@ class Client:
         self.user: User | None = None
         self.guilds: list[Guild] = []
         self._ready = asyncio.Event()
+        self._component_handlers: dict[tuple[str, str], Callable[..., Any]] = {}
 
     async def setup_hook(self) -> None:
         """Runs after the native driver is created and before its connection starts."""
@@ -548,11 +552,50 @@ class Client:
         member = data.get("member", data)
         await self._emit("on_member_remove", _Entity(member))
 
+    def _register_view(self, view: Any) -> None:
+        native = self._require_native()
+        if not hasattr(native, "_handle"):
+            raise BridgeCompatibilityError("The installed Matador SDK cannot register component callbacks.")
+        for item in view.children:
+            if not item.custom_id or item.callback is None:
+                continue
+            kind = "menu" if type(item).__name__ == "Select" else "button"
+            key = (kind, item.custom_id)
+            callback = item.callback
+            prior = self._component_handlers.get(key)
+            if prior is not None:
+                if prior is not callback:
+                    raise BridgeCompatibilityError(
+                        "A different component callback already uses custom_id '" + item.custom_id + "'."
+                    )
+                continue
+
+            def make_handler(component: Any, component_callback: Callable[..., Any]):
+                async def invoke(native_interaction: Any):
+                    if type(component).__name__ == "Select":
+                        component.values = list(getattr(native_interaction, "values", []) or [])
+                    interaction = DiscordInteraction(self, native_interaction)
+                    result = component_callback(interaction, component)
+                    if inspect.isawaitable(result):
+                        await result
+                return invoke
+
+            native._handle(kind, item.custom_id)(make_handler(item, callback))
+            self._component_handlers[key] = callback
+
     def _message_fields(
         self, content: str | None = None, *, embed: Embed | None = None,
         embeds: list[Embed] | None = None, **kwargs: Any
     ) -> dict[str, Any]:
-        unsupported = [name for name in ("file", "files", "attachments", "view", "stickers") if kwargs.get(name)]
+        view = kwargs.pop("view", None)
+        if view is not None:
+            if not hasattr(view, "to_matador") or not hasattr(view, "children"):
+                raise TypeError("view must be a discord.ui.View.")
+            component_payload = view.to_matador()
+            self._register_view(view)
+        else:
+            component_payload = {}
+        unsupported = [name for name in ("file", "files", "attachments", "stickers") if kwargs.get(name)]
         if unsupported:
             raise BridgeCompatibilityError(
                 "The current Matador driver cannot preserve: " + ", ".join(unsupported)
@@ -569,9 +612,10 @@ class Client:
             cards.append(item.to_matador_card())
         if cards:
             payload["cards"] = cards
+        payload.update(component_payload)
         allowed = {"reply_to"}
         extra = {key: value for key, value in kwargs.items() if key in allowed}
-        unknown = set(kwargs) - allowed - {"file", "files", "attachments", "view", "stickers"}
+        unknown = set(kwargs) - allowed - {"file", "files", "attachments", "stickers"}
         if unknown:
             raise BridgeCompatibilityError("Unsupported message options: " + ", ".join(sorted(unknown)))
         payload.update(extra)
