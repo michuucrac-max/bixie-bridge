@@ -109,6 +109,7 @@ class Select:
         if min_values != 1 or max_values != 1:
             raise ValueError("Only single-select menus are supported.")
         self.placeholder = placeholder or "Choose an option"
+        self._generated_custom_id = custom_id is None
         self.custom_id = custom_id or uuid.uuid4().hex
         self.options = list(options or [])
         if not self.options:
@@ -180,12 +181,20 @@ class View:
         buttons = []
         menus = []
         for item in self.children:
+            if getattr(item, "_generated_custom_id", False):
+                raise ValueError(
+                    "Persistent views require an explicit custom_id for every button and select."
+                )
             if item.callback is None and not (isinstance(item, Button) and item.url):
                 raise ValueError("Every interactive component needs a callback.")
             if isinstance(item, Button):
                 buttons.append(item.to_matador())
             else:
                 menus.append(item.to_matador())
+        if len(buttons) > 25:
+            raise ValueError("Matador supports at most 25 buttons per message.")
+        if len(menus) > 5:
+            raise ValueError("Matador supports at most 5 menus per message.")
         result = {}
         if buttons:
             result["buttons"] = buttons
