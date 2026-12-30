@@ -11,7 +11,7 @@ function parseMask(value, fieldName) {
     }
     return BigInt(value);
   }
-  if (typeof value === "string" && /^(0|[1-9]\\d*)$/.test(value.trim())) {
+  if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value.trim())) {
     return BigInt(value.trim());
   }
   throw new TypeError(fieldName + " must be a non-negative decimal bitfield.");
