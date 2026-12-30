@@ -49,8 +49,8 @@ export function detectFrameworks(sources = [], manifests = {}) {
     if (framework.id === "discord.py") {
       const fromDependency = packagePresent(framework.packages, pythonDeps);
       const pyCordDependency = packagePresent(["py-cord", "py_cord"], pythonDeps);
-      detected = fromDependency || (detected && !pyCordDependency);
-      detectedBy = fromDependency ? "dependency" : detected ? "ambiguous_discord_import" : null;
+      detected = fromDependency;
+      detectedBy = fromDependency ? "dependency" : null;
     } else if (framework.id === "py-cord") {
       detected = packagePresent(framework.packages, pythonDeps);
       detectedBy = detected ? "dependency" : null;
