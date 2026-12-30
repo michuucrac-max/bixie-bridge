@@ -61,10 +61,11 @@ Run a directional preflight:
 
 ~~~bash
 npx bixie-bridge migrate --from discord --to matador .
+npx bixie-bridge migrate --from discord --to matador . --apply
 npx bixie-bridge migrate --from matador --to discord .
 ~~~
 
-The current migrate command is deliberately read-only. It scans source files and dependency manifests, then classifies detected features as partial, review-required or unsupported. It does not install packages, edit manifests, rewrite files or execute the bot.
+The default migrate command is read-only. It scans source files and dependency manifests, then classifies detected features as partial, review-required or unsupported. The opt-in `--apply` mode currently prepares JavaScript Discord.js -> Matator projects: it backs up changed files, rewrites supported imports and updates the package manifest. It does not install packages, execute the bot, touch `.env` secrets or update lockfiles.
 
 See [Migration and API compatibility](docs/MIGRATION.md) for the current contract and limitations.
 
