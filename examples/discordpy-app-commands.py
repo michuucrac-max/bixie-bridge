@@ -1,10 +1,10 @@
-"""A slash-command bot using the discord.py-shaped Bridge facade.
+"""A multi-server slash-command bot using the discord.py-shaped Bridge facade.
 
 Run from the Bridge repository root after installing the Matador extra:
     python -m pip uninstall -y discord.py py-cord
     python -m pip install ".[matador]"
 
-Set MATADOR_BOT_TOKEN and MATADOR_TEST_SERVER_ID first.
+Set MATADOR_BOT_TOKEN. Bridge discovers every joined server automatically.
 """
 import os
 
@@ -15,17 +15,14 @@ from discord.ext import commands
 
 class ExampleBot(commands.Bot):
     async def setup_hook(self):
-        # Sync is restricted to this test server. It only creates missing
-        # commands; it never replaces Matador's complete command list.
-        await self.tree.sync(
-            guild=discord.Object(id=os.environ["MATADOR_TEST_SERVER_ID"])
-        )
+        # No IDs needed: Bridge waits for Gateway READY and discovers
+        # every server this bot has joined. New servers are synced on join.
+        await self.tree.sync()
 
 
 bot = ExampleBot(
     command_prefix="!",
     intents=discord.Intents.default(),
-    test_server=os.environ["MATADOR_TEST_SERVER_ID"],
 )
 
 
