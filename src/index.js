@@ -4,6 +4,7 @@ export {
 } from "./core/envelope.js";
 
 export { EventDeduplicator } from "./core/deduplicator.js";
+export { AttachmentTransferError, AttachmentTransferManager, createUniversalBridge, createBridgeConfig, installBridgeScaffold } from "./universal.js";
 export { KeyedTaskQueue } from "./core/task-queue.js";
 export { createDiagnosticReport, diagnoseProject, formatDiagnosticReport } from "./core/diagnostics.js";
 export { BridgeAdapter } from "./adapters/router.js";
