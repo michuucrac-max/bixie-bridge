@@ -8,8 +8,8 @@ This document separates data translators from the bot portability runtime. A fie
 | --- | --- | --- |
 | Project inspection CLI | Available | Read-only scan of supported source files and dependency manifests |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
-| JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions and simple builders |
-| Matador REST/Gateway driver | Early alpha | Mocked transport tests; live end-to-end validation still required |
+| JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
+| Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat and environment-based selection; live end-to-end validation still required |
 | Callback driver contract | Available | For custom integrations and future platform drivers |
 | Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
@@ -19,7 +19,7 @@ This document separates data translators from the bot portability runtime. A fie
 
 | API area | Current facade | Status |
 | --- | --- | --- |
-| Client construction and login lifecycle | Client with explicit driver | Partial |
+| Client construction and login lifecycle | Explicit driver or BIXIE_BRIDGE_TARGET=matador | Partial |
 | Client ready and basic message event dispatch | Normalized Gateway events | Partial |
 | Collection cache helpers | Collection | Partial |
 | Text message send/reply/edit/delete | REST operations | Partial |
@@ -32,7 +32,7 @@ This document separates data translators from the bot portability runtime. A fie
 | Guild cache/fetch | READY cache only | Partial |
 | Role create/update/delete | Explicit permission and colour conversion | Partial |
 | Member role add/remove | REST operation mapping | Partial |
-| Command registration | Discord command options mapped to Matador schema | Partial; test-server scope required by default |
+| Command registration | SlashCommandBuilder subset mapped to Matador schema | Partial; test-server scope required by default |
 | File and attachment transfer | Not implemented | Unsupported |
 | Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
 | Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
@@ -45,7 +45,7 @@ The facade and driver are not a drop-in replacement for every discord.js class o
 - Command replacement is limited to `testServerId` by default. Global replacement needs explicit opt-in.
 - Unsupported permission bits cause role conversion to fail instead of being silently dropped.
 - Unsupported attachment and component payloads fail visibly.
-- The current Gateway driver reports a disconnect; it does not automatically reconnect.
+- The Gateway driver sends periodic heartbeat pings but reports a disconnect instead of reconnecting automatically.
 - These transport tests use mocks; live account testing remains outstanding.
 
 ## Existing data translators
