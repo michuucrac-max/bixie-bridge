@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { analyzeProject, formatAnalysisReport } from "./migrator/analyzer.js";
 import { applyDiscordToMatadorMigration } from "./migrator/apply.js";
+import { diagnoseProject, formatDiagnosticReport } from "./core/diagnostics.js";
 
 function parseArgs(args) {
   const options = { command: args[0] || "help", projectPath: process.cwd(), json: false, reportPath: null };
@@ -25,9 +26,11 @@ function printHelp() {
     "",
     "Commands:",
     "  bixie-bridge inspect [project] [--json] [--report file]",
+    "  bixie-bridge doctor [project] [--json] [--report file]",
     "  bixie-bridge migrate --from discord|matador --to discord|matador [project] [--apply] [--json] [--report file]",
     "",
     "Without --apply, migrate runs a read-only compatibility preflight.",
+    "doctor runs offline project checks; it cannot inspect a running bot or Gateway.",
     "With --apply, the first supported Discord.js -> Matator preparation is applied",
     "after backing up all changed source files and package.json.",
     ""
@@ -40,7 +43,7 @@ async function main() {
     printHelp();
     return;
   }
-  if (!["inspect", "migrate"].includes(options.command)) {
+  if (!["inspect", "migrate", "doctor"].includes(options.command)) {
     throw new TypeError("Unknown command: " + options.command);
   }
 
@@ -53,6 +56,18 @@ async function main() {
       throw new TypeError("migrate requires --from and --to, each set to discord or matador.");
     }
     if (options.from === options.to) throw new TypeError("Source and target platforms must be different.");
+  }
+
+  if (options.command === "doctor") {
+    const report = await diagnoseProject(options.projectPath);
+    if (options.reportPath) {
+      const destination = path.resolve(options.reportPath);
+      await writeFile(destination, JSON.stringify(report, null, 2) + "\n", { flag: "w" });
+      process.stderr.write("Report written to " + destination + "\n");
+    }
+    process.stdout.write(options.json ? JSON.stringify(report, null, 2) + "\n" : formatDiagnosticReport(report) + "\n");
+    if (report.summary.errors) process.exitCode = 1;
+    return;
   }
 
   const report = await analyzeProject(options.projectPath, {
