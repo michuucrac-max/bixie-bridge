@@ -207,7 +207,7 @@ bot = commands.Bot(
 )
 ~~~
 
-Run one process for each shard index, using the same total shard count. Each shard automatically discovers the servers in its Gateway partition and owns its own cache. Only shard 0 synchronizes application commands, preventing duplicate registrations. No server ID list is needed.
+Run one process for each shard index, using the same total shard count. Each shard automatically discovers the servers in its Gateway partition and owns its own cache. Every shard registers its local interaction handlers; only shard 0 writes the shared application-command definitions, preventing duplicate registrations. No server ID list is needed.
 
 ### Logs and recovery
 
