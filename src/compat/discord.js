@@ -2,10 +2,25 @@ import { EventEmitter } from "node:events";
 import { Collection } from "./collection.js";
 import { BridgeChannel, BridgeGuild, BridgeMessage, normalizePayload } from "./entities.js";
 import { BridgeInteraction } from "./interaction.js";
+import { MatadorDriver } from "../drivers/matador.js";
+import {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  MessageContextMenuCommandBuilder,
+  SlashCommandBuilder,
+  UserContextMenuCommandBuilder
+} from "./builders.js";
 
 export { Collection } from "./collection.js";
 export { BridgeDriverError, CallbackDriver } from "./driver.js";
 export { BridgeInteraction } from "./interaction.js";
+export {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  MessageContextMenuCommandBuilder,
+  SlashCommandBuilder,
+  UserContextMenuCommandBuilder
+} from "./builders.js";
 
 export const Events = Object.freeze({
   ClientReady: "clientReady",
@@ -105,11 +120,20 @@ export class ActionRowBuilder {
 export class Client extends EventEmitter {
   constructor(options = {}) {
     super();
-    if (!options.driver || typeof options.driver.connect !== "function" ||
-        typeof options.driver.request !== "function") {
-      throw new TypeError("Client requires a Bridge driver with connect() and request() methods.");
+    let driver = options.driver;
+    const target = String(process.env.BIXIE_BRIDGE_TARGET || "").trim().toLowerCase();
+    if (!driver && target === "matador") {
+      driver = new MatadorDriver({
+        testServerId: process.env.MATADOR_TEST_SERVER_ID || null,
+        allowGlobalCommands: process.env.BIXIE_BRIDGE_ALLOW_GLOBAL_COMMANDS === "true"
+      });
     }
-    this.driver = options.driver;
+    if (!driver || typeof driver.connect !== "function" || typeof driver.request !== "function") {
+      throw new TypeError(
+        "Client needs a Bridge driver. Pass options.driver or set BIXIE_BRIDGE_TARGET=matador."
+      );
+    }
+    this.driver = driver;
     this.options = { ...options };
     this.user = null;
     this.readyAt = null;
