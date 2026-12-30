@@ -28,10 +28,11 @@ Run a directional preflight:
 
 ~~~bash
 npx bixie-bridge migrate --from discord --to matador .
+npx bixie-bridge migrate --from discord --to matador . --apply
 npx bixie-bridge migrate --from matador --to discord .
 ~~~
 
-The current migrate command is read-only. It identifies SDK usage and classifies features as partial, review-required or unsupported. It does not install packages, edit manifests, rewrite files or run the bot.
+The default migrate command is read-only. It identifies SDK usage and classifies features as partial, review-required or unsupported. The opt-in `--apply` mode currently prepares JavaScript Discord.js -> Matator projects by backing up changed files, rewriting supported imports and updating package.json. It does not install dependencies, execute the bot, edit .env secrets or update lockfiles.
 
 ## JavaScript compatibility surface
 
@@ -39,7 +40,7 @@ The package exposes an initial Discord.js-shaped facade at `bixie-bridge/discord
 
 ### Minimise changes to an existing discord.js bot
 
-Once the npm release is available, a bot using the main `discord.js` package entry point can replace that dependency with an npm alias:
+A bot using the main `discord.js` package entry point can reduce source changes with an npm alias after the Bridge npm release is available. The `--apply` preparation instead adds a GitHub dependency and rewrites the supported imports:
 
 ~~~json
 {
@@ -56,7 +57,7 @@ BIXIE_BRIDGE_TARGET=matador
 MATADOR_TEST_SERVER_ID=your-test-server-id
 ~~~
 
-The existing token environment variable passed to `client.login(...)` must contain the Matador bot token. The variable name and the login call can stay unchanged.
+The existing token environment variable passed to `client.login(...)` must contain the Matador bot token. The variable name and login call can stay unchanged.
 
 ~~~js
 import { Client, GatewayIntentBits, SlashCommandBuilder } from "discord.js";
