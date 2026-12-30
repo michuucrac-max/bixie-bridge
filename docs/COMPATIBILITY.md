@@ -151,7 +151,8 @@ The project runtime targets Node.js 22 or newer and Python 3.11 or newer. CI che
 | Embed description | Card text | Bounded before conversion |
 | Embed colour | Card colour | RGB integer to hex |
 | Embed fields | Card fields | Simple name/value fields |
-| Attachments and stickers | — | Not copied |
+| Attachments | Streaming transfer engine | Requires native source-download and destination-upload connector callbacks; the built-in Matador driver does not yet provide a verified uploader. |
+| Stickers | — | Not copied |
 | Embed media and platform metadata | — | Warning returned |
 
 ## Permissions
