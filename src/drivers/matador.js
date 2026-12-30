@@ -860,23 +860,38 @@ export class MatadorDriver {
       case "commands.sync": {
         if (!this.appId) throw new BridgeDriverError("Matador app ID is unknown; the bot identity request did not return an ID.", { operation: name });
 
+        const hasExplicitServerScope =
+          payload.serverIds !== undefined ||
+          payload.guildIds !== undefined ||
+          payload.serverId !== undefined ||
+          payload.guildId !== undefined;
         const requested = payload.serverIds ?? payload.guildIds ??
-          (payload.serverId ?? payload.guildId ? [payload.serverId ?? payload.guildId] : this.testServerIds);
+          (payload.serverId ?? payload.guildId !== undefined
+            ? [payload.serverId ?? payload.guildId]
+            : this.testServerIds.length ? this.testServerIds : [...this.servers.keys()]);
         const serverIds = [...new Set((Array.isArray(requested) ? requested : requested == null ? [] : [requested])
           .map(value => id(value, "serverId")))];
         const configured = new Set(this.testServerIds);
-        const outsideAllowlist = serverIds.filter(serverId => !configured.has(serverId));
+        const discovered = new Set(this.servers.keys());
+        const outsideAllowlist = configured.size
+          ? serverIds.filter(serverId => !configured.has(serverId))
+          : hasExplicitServerScope
+            ? serverIds.filter(serverId => !discovered.has(serverId))
+            : [];
         if (outsideAllowlist.length) {
           throw new BridgeDriverError(
-            "Command sync targets servers outside the configured testServerIds allow-list: " +
-              outsideAllowlist.join(", "),
+            configured.size
+              ? "Command sync targets servers outside the configured testServerIds allow-list: " +
+                outsideAllowlist.join(", ")
+              : "Command sync can only target servers discovered through the active Matador Gateway: " +
+                outsideAllowlist.join(", "),
             { operation: name }
           );
         }
         const globalScope = serverIds.length === 0 && this.allowGlobalCommands;
         if (!serverIds.length && !globalScope) {
           throw new BridgeDriverError(
-            "Command sync is blocked: configure testServerIds / MATADOR_TEST_SERVER_IDS or explicitly allow global command creation.",
+            "No Matador servers have been discovered yet. Connect the Gateway and retry; Bridge never switches to global command scope automatically.",
             { operation: name }
           );
         }
@@ -940,6 +955,12 @@ export class MatadorDriver {
             }
           }
         }
+
+        // Retain source definitions so new servers and Gateway reconnects
+        // receive the same commands without a second manual sync call.
+        this._sourceCommandDefinitions = (payload.commands || []).map(command =>
+          structuredClone(plain(command))
+        );
 
         const results = [];
         for (const item of planned) {
