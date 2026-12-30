@@ -1,5 +1,7 @@
 # Releasing Bixie Bridge
 
+See [VERSIONS.md](VERSIONS.md) for the currently tested runtime matrix, optional dependencies and GitHub Actions versions.
+
 Bixie Bridge publishes normal, readable source packages under the MIT license. There is no obfuscation or bytecode-only distribution.
 
 ## Package targets
