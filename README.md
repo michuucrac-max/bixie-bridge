@@ -140,6 +140,38 @@ A driver owns destination authentication, native event subscriptions, API calls,
 
 Tokens stay in host configuration and are never placed in Bridge event envelopes or migration reports.
 
+## Python compatibility facade
+
+Bixie Bridge now includes an initial `discord.py` / Pycord-shaped Python facade in the `discord` namespace. It supports basic `Client` / `commands.Bot` lifecycle, event decorators, prefix commands, message send/reply/edit/delete and simple embeds/cards through the Matador Python SDK.
+
+~~~bash
+python -m pip uninstall discord.py py-cord
+python -m pip install "bixie-bridge[matador]"
+~~~
+
+Example:
+
+~~~python
+import discord
+from discord.ext import commands
+
+bot = commands.Bot(command_prefix="!", intents=discord.Intents.default())
+
+@bot.event
+async def on_ready():
+    print("Connected as", bot.user.name)
+
+@bot.command()
+async def ping(ctx):
+    await ctx.reply("Pong from Matador!")
+
+bot.run("MATADOR_BOT_TOKEN")
+~~~
+
+The old `discord.py` / `py-cord` package must be removed before installation because both distributions own the same `discord` import namespace. Use a Matador bot token and enable Message Content in the Matador developer portal for prefix commands. `Intents` only preserves familiar source names; it does not configure Matador permissions.
+
+This is an early subset, not full API compatibility. Slash commands, cogs, views/components, attachments, voice and many discord.py APIs remain unsupported and fail or require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
+
 ## Existing event translation layer
 
 The original SDK-neutral event layer remains available for applications that need to translate events between independently running platform clients.
