@@ -259,8 +259,16 @@ export function formatAnalysisReport(report) {
       report.summary.needs_review + " review, " +
       report.summary.currently_unsupported + " unsupported.",
     "",
-    "No project files were changed. This is a preflight report, not an automatic migration."
+    report.migration?.source_modified
+      ? "Migration preparation was applied. Review the changes and run your package manager."
+      : "No project files were changed. This is a preflight report, not an automatic migration."
   );
+  if (report.migration?.backup_directory) {
+    lines.push("Backup: " + report.migration.backup_directory);
+  }
+  if (report.migration?.source_files_rewritten?.length) {
+    lines.push("Rewritten files: " + report.migration.source_files_rewritten.join(", "));
+  }
   if (report.recommendations.length) {
     lines.push("", "Recommendations:");
     for (const recommendation of report.recommendations) lines.push("- " + recommendation);
