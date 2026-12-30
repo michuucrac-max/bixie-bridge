@@ -4,7 +4,7 @@ The release workflow is `.github/workflows/publish.yml`. It publishes only when 
 
 ## 1. Configure PyPI Trusted Publishing
 
-Because this is a new PyPI project, create a pending publisher in your PyPI account:
+Because this is a new PyPI project, create a pending publisher in your PyPI account under Account Settings → Publishing:
 
 - Project name: `bixie-bridge`
 - Owner: `michuucrac-max`
@@ -14,35 +14,40 @@ Because this is a new PyPI project, create a pending publisher in your PyPI acco
 
 PyPI will create the project on the first successful workflow publish and convert the pending publisher into a normal publisher.
 
-## 2. Bootstrap the npm package
+## 2. Prepare the first npm publication
 
-npm's trusted publisher is configured in the package's Settings page, so the package must exist first.
+npm trusted-publisher settings are available from the package's settings page, so the package must exist before OIDC can be configured.
 
-1. Create a granular npm access token with permission to publish the package.
-2. Add it to the GitHub repository as an Actions environment secret named `NPM_TOKEN` in the `npm` environment.
-3. Configure the npm package's trusted publisher:
+1. In GitHub repository Settings → Environments, create an environment named `npm`.
+2. Create a short-lived npm granular access token with permission to publish the new package, then add it to the `npm` environment as the Actions secret `NPM_TOKEN`. Never paste the token into chat or commit it.
+3. After the first successful npm publication, open the new package's Settings → Trusted Publisher and add:
    - Provider: GitHub Actions
    - User/organization: `michuucrac-max`
    - Repository: `bixie-bridge`
    - Workflow filename: `publish.yml`
    - Environment: `npm`
    - Allow direct `npm publish`
-4. After the first successful npm publication, delete the `NPM_TOKEN` secret. Later releases use short-lived OIDC credentials instead.
+4. Delete the `NPM_TOKEN` secret. Future releases will use short-lived npm OIDC credentials instead.
 
-Do not paste tokens into chat, source files, workflow YAML, or commit messages.
+## 3. Prepare GitHub environments
 
-## 3. Create the first version tag
+Create an environment named `pypi` in repository Settings → Environments. Restrict both `npm` and `pypi` environments to trusted maintainers. The workflow refers to these exact environment names.
 
-When the pending PyPI publisher and the npm bootstrap secret/publisher are configured, push tag `v0.1.0` to `main`. The workflow checks that the tag matches both package manifests, then builds and publishes both runtimes.
+## 4. Verify names and create the first release
 
-## Package names
+Before publishing, confirm that `bixie-bridge` is available on both registries:
 
-The intended public names are `bixie-bridge` on npm and `bixie-bridge` on PyPI. Registry name availability must be checked in the respective registries before the first publish. If another maintainer already owns a name, the publish must stop; do not attempt to claim or overwrite another project.
+- npm: https://www.npmjs.com/package/bixie-bridge
+- PyPI: https://pypi.org/project/bixie-bridge/
+
+The intended public names are `bixie-bridge` on npm and `bixie-bridge` on PyPI. If another maintainer already owns a name, stop and choose a different name; do not attempt to overwrite or claim another project.
+
+Once the PyPI pending publisher and npm bootstrap secret are ready, push tag `v0.1.0` to `main`. The workflow checks that the tag matches both package manifests, builds both runtimes, tests the Python wheels, and publishes them.
 
 ## Release security
 
 - Only prebuilt JavaScript and CPython bytecode wheels are published.
 - The private source repository remains private.
-- npm OIDC is used after the one-time bootstrap publish.
+- npm OIDC is used after the one-time bootstrap publication.
 - PyPI uses Trusted Publishing; no long-lived PyPI token is stored in GitHub.
-- Keep the `npm` and `pypi` GitHub environments restricted to trusted maintainers.
+- Do not put platform tokens, signing secrets or authentication credentials inside the package.
