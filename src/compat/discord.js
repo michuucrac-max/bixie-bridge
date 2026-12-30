@@ -126,6 +126,7 @@ export class Client extends EventEmitter {
     if (!driver && target === "matador") {
       driver = new MatadorDriver({
         testServerId: process.env.MATADOR_TEST_SERVER_ID || null,
+        testServerIds: (process.env.MATADOR_TEST_SERVER_IDS || "").split(",").map(value => value.trim()).filter(Boolean),
         allowGlobalCommands: process.env.BIXIE_BRIDGE_ALLOW_GLOBAL_COMMANDS === "true"
       });
     }
@@ -143,7 +144,13 @@ export class Client extends EventEmitter {
     this.channels = { cache: new Collection() };
     this.users = { cache: new Collection() };
     this.application = { commands: {
-      set: commands => this._request("commands.sync", { commands: normalizePayload(commands) }),
+      set: (commands, options = {}) => this._request("commands.sync", {
+        commands: normalizePayload(commands),
+        ...(options.guildIds ? { serverIds: normalizePayload(options.guildIds) } : {}),
+        ...(options.serverIds ? { serverIds: normalizePayload(options.serverIds) } : {}),
+        ...(options.guildId ? { serverId: String(options.guildId) } : {}),
+        ...(options.serverId ? { serverId: String(options.serverId) } : {})
+      }),
       fetch: () => this._request("commands.fetch", {})
     } };
   }
