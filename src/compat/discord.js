@@ -281,3 +281,23 @@ export class Client extends EventEmitter {
     });
   }
 }
+
+
+export default Object.freeze({
+  Client,
+  Events,
+  GatewayIntentBits,
+  Partials,
+  Collection,
+  EmbedBuilder,
+  ButtonBuilder,
+  ActionRowBuilder,
+  BridgeInteraction,
+  BridgeDriverError,
+  CallbackDriver,
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  SlashCommandBuilder,
+  UserContextMenuCommandBuilder,
+  MessageContextMenuCommandBuilder
+});
