@@ -7,9 +7,11 @@ It does not claim full discord.py or Pycord compatibility.
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import os
 import shlex
+import sys
 from collections import defaultdict
 from typing import Any, Callable
 
@@ -689,6 +691,34 @@ class Bot(Client):
         self._commands: dict[str, Command] = {}
         from discord.app_commands import CommandTree
         self.tree = CommandTree(self)
+        self._cogs: dict[str, Any] = {}
+        self._extensions: dict[str, Any] = {}
+        self._extension_cogs: dict[str, set[str]] = {}
+
+    def _register_command(
+        self,
+        callback: Callable[..., Any],
+        *,
+        name: str | None = None,
+        aliases: list[str] | tuple[str, ...] = (),
+        description: str | None = None,
+        cog_name: str | None = None,
+    ) -> Command:
+        command_name = name or callback.__name__.replace("_", " ")
+        command = Command(
+            callback, name=command_name,
+            aliases=tuple(str(alias) for alias in aliases),
+            description=description
+        )
+        for key in (command_name, *command.aliases):
+            normalized = key.casefold()
+            if normalized in self._commands:
+                raise ValueError("Command or alias already registered: " + key)
+        for key in (command_name, *command.aliases):
+            self._commands[key.casefold()] = command
+        if cog_name:
+            command.cog_name = cog_name
+        return command
 
     def command(
         self, name: str | None = None, *, aliases: list[str] | tuple[str, ...] = (),
@@ -699,20 +729,135 @@ class Bot(Client):
             raise BridgeCompatibilityError("Unsupported command options: " + unsupported)
 
         def register(callback: Callable[..., Any]) -> Callable[..., Any]:
-            command_name = name or callback.__name__.replace("_", " ")
-            command = Command(
-                callback, name=command_name,
-                aliases=tuple(str(alias) for alias in aliases),
-                description=description
+            self._register_command(
+                callback, name=name, aliases=aliases, description=description
             )
-            for key in (command_name, *command.aliases):
-                normalized = key.casefold()
-                if normalized in self._commands:
-                    raise ValueError("Command or alias already registered: " + key)
-                self._commands[normalized] = command
             return callback
 
         return register
+
+    async def add_cog(self, cog: Any, *, override: bool = False) -> Any:
+        cog_name = getattr(cog, "qualified_name", type(cog).__name__)
+        if cog_name in self._cogs and not override:
+            raise ValueError("Cog already loaded: " + cog_name)
+        if cog_name in self._cogs:
+            await self.remove_cog(cog_name)
+
+        load_hook = getattr(cog, "cog_load", None)
+        if callable(load_hook):
+            result = load_hook()
+            if inspect.isawaitable(result):
+                await result
+
+        command_keys: set[str] = set()
+        listener_pairs: list[tuple[Callable[..., Any], str]] = []
+        for attribute_name in dir(cog):
+            if attribute_name.startswith("_"):
+                continue
+            bound = getattr(cog, attribute_name)
+            function = getattr(bound, "__func__", bound)
+            metadata = getattr(function, "__bridge_prefix_command__", None)
+            if metadata is not None and callable(bound):
+                command = self._register_command(
+                    bound,
+                    name=metadata.get("name"),
+                    aliases=metadata.get("aliases", ()),
+                    description=metadata.get("description"),
+                    cog_name=cog_name,
+                )
+                command_keys.update(key.casefold() for key in (command.name, *command.aliases))
+            listener_name = getattr(function, "__bridge_listener_name__", None)
+            if listener_name and callable(bound):
+                self.add_listener(bound, listener_name)
+                listener_pairs.append((bound, listener_name))
+
+        self._cogs[cog_name] = {
+            "instance": cog,
+            "commands": command_keys,
+            "listeners": listener_pairs,
+        }
+        return cog
+
+    async def remove_cog(self, name: str) -> Any:
+        entry = self._cogs.pop(name, None)
+        if entry is None:
+            return None
+        for key in entry["commands"]:
+            self._commands.pop(key, None)
+        for callback, event_name in entry["listeners"]:
+            self.remove_listener(callback, event_name)
+        unload_hook = getattr(entry["instance"], "cog_unload", None)
+        if callable(unload_hook):
+            result = unload_hook()
+            if inspect.isawaitable(result):
+                await result
+        return entry["instance"]
+
+    def get_cog(self, name: str) -> Any:
+        entry = self._cogs.get(name)
+        return entry["instance"] if entry else None
+
+    async def load_extension(self, name: str, *, package: str | None = None) -> None:
+        if name in self._extensions:
+            raise ValueError("Extension already loaded: " + name)
+        module = importlib.import_module(name, package=package)
+        setup = getattr(module, "setup", None)
+        if not callable(setup):
+            sys.modules.pop(module.__name__, None)
+            raise BridgeCompatibilityError("Extension must define setup(bot).")
+        before = set(self._cogs)
+        try:
+            result = setup(self)
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            for cog_name in set(self._cogs) - before:
+                await self.remove_cog(cog_name)
+            sys.modules.pop(module.__name__, None)
+            raise
+        self._extensions[name] = module
+        self._extension_cogs[name] = set(self._cogs) - before
+
+    async def unload_extension(self, name: str) -> None:
+        module = self._extensions.pop(name, None)
+        if module is None:
+            raise ValueError("Extension is not loaded: " + name)
+        for cog_name in self._extension_cogs.pop(name, set()):
+            await self.remove_cog(cog_name)
+        teardown = getattr(module, "teardown", None)
+        if callable(teardown):
+            result = teardown(self)
+            if inspect.isawaitable(result):
+                await result
+        sys.modules.pop(module.__name__, None)
+
+    async def reload_extension(self, name: str, *, package: str | None = None) -> None:
+        if name not in self._extensions:
+            await self.load_extension(name, package=package)
+            return
+        module = self._extensions[name]
+        for cog_name in self._extension_cogs.pop(name, set()):
+            await self.remove_cog(cog_name)
+        teardown = getattr(module, "teardown", None)
+        if callable(teardown):
+            result = teardown(self)
+            if inspect.isawaitable(result):
+                await result
+        try:
+            module = importlib.reload(module)
+            setup = getattr(module, "setup", None)
+            if not callable(setup):
+                raise BridgeCompatibilityError("Extension must define setup(bot).")
+            before = set(self._cogs)
+            result = setup(self)
+            if inspect.isawaitable(result):
+                await result
+            self._extensions[name] = module
+            self._extension_cogs[name] = set(self._cogs) - before
+        except Exception:
+            self._extensions.pop(name, None)
+            self._extension_cogs.pop(name, None)
+            raise
 
     def get_command(self, name: str) -> Command | None:
         return self._commands.get(str(name).casefold())
