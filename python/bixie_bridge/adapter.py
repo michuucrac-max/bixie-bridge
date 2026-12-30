@@ -146,7 +146,17 @@ class BridgeAdapter:
             if warnings:
                 await _invoke(self.on_warnings, warnings, {"event": event, "target": target, "translation": translation})
             receipt = await _invoke(self.deliver, {"event": event, "target": target, "translation": translation})
-            await _invoke(self.record_processed, event_id, {"event": event, "target": target, "receipt": receipt})
+            try:
+                await _invoke(self.record_processed, event_id, {"event": event, "target": target, "receipt": receipt})
+            except Exception as error:
+                return {
+                    "status": "delivered_uncheckpointed",
+                    "event_id": event_id,
+                    "target": target,
+                    "warnings": warnings,
+                    "receipt": receipt,
+                    "checkpoint_error": str(error),
+                }
             return {
                 "status": "delivered",
                 "event_id": event_id,
