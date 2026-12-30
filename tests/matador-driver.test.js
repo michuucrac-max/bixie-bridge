@@ -48,6 +48,23 @@ function response(data, { status = 200, headers = {} } = {}) {
   };
 }
 
+class UnauthorizedWebSocket extends EventEmitter {
+  constructor() {
+    super();
+    this.readyState = 0;
+    setImmediate(() => {
+      this.emit("unexpected-response", {}, {
+        statusCode: 401,
+        resume() {}
+      });
+    });
+  }
+  close(code = 1000, reason = "") {
+    this.readyState = 3;
+    this.emit("close", code, Buffer.from(reason));
+  }
+}
+
 test("MatadorDriver authenticates Gateway and normalizes READY and messages", async () => {
   const calls = [];
   const emitted = [];
@@ -84,6 +101,29 @@ test("MatadorDriver authenticates Gateway and normalizes READY and messages", as
   assert.equal(driver.connected, false);
   assert.equal(driver.token, null);
   assert.equal(calls[0].url.endsWith("/api/v1/bot"), true);
+});
+
+test("MatadorDriver fails fast on rejected Gateway authentication without retrying", async () => {
+  let gatewayAttempts = 0;
+  const driver = new MatadorDriver({
+    reconnectBaseDelayMs: 100,
+    reconnectMaxAttempts: 5,
+    WebSocketImpl: class extends UnauthorizedWebSocket {
+      constructor(...args) {
+        super(...args);
+        gatewayAttempts += 1;
+      }
+    },
+    fetchImpl: async () => response({ id: "app-1" })
+  });
+
+  await assert.rejects(
+    driver.connect({ token: "bad-token", emit: () => {} }),
+    error => error.status === 401 && /HTTP 401/.test(error.message)
+  );
+  assert.equal(gatewayAttempts, 1);
+  assert.equal(driver.connected, false);
+  assert.equal(driver.token, null);
 });
 
 test("MatadorDriver keeps guild and channel caches isolated across server lifecycle events", async () => {
