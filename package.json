@@ -31,7 +31,8 @@
     "examples/",
     "README.md",
     "LICENSE",
-    "docs/"
+    "docs/",
+    "CREDITS.md"
   ],
   "engines": {
     "node": ">=22"
