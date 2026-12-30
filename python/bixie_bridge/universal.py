@@ -360,7 +360,7 @@ def install_bridge_scaffold(project_path: str | Path = ".", *, source_platform: 
     return {"project": str(root), "created": created, "skipped": skipped, "config": config}
 
 
-if __name__ == "__main__":
+def main() -> None:
     import argparse
     parser = argparse.ArgumentParser(prog="bixie-bridge")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -377,3 +377,7 @@ if __name__ == "__main__":
     for item in result["skipped"]:
         print("  kept existing " + item)
     print("Implement your native source/target drivers, then call bridge['connect']() inside your bot.")
+
+
+if __name__ == "__main__":
+    main()
