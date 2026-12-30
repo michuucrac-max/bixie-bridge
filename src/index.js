@@ -30,5 +30,17 @@ export {
   matadorMessageToDiscordPayload
 } from "./translators/messages.js";
 
+export {
+  discordRoleEvent,
+  discordChannelEvent,
+  discordMessageEvent
+} from "./adapters/discord.js";
+
+export {
+  matadorRoleEvent,
+  matadorChannelEvent,
+  matadorMessageEvent
+} from "./adapters/matador.js";
+
 export * as DiscordAdapter from "./adapters/discord.js";
 export * as MatadorAdapter from "./adapters/matador.js";
