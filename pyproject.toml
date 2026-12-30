@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bixie-bridge"
 version = "0.4.0"
-description = "Open-source bot portability and API compatibility toolkit for Discord and Matador"
+description = "Open-source universal bot portability and file-transfer toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Nachikiu" }, { name = "Ellie" }, { name = "Bixie project contributors" }]
-keywords = ["discord", "matador", "bridge", "bot-migration", "compatibility", "adapter"]
+keywords = ["discord", "matador", "bridge", "universal", "file-transfer", "bot-migration", "compatibility", "adapter"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
