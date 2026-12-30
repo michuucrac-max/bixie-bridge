@@ -1,7 +1,8 @@
 from __future__ import annotations
 import asyncio
 import unittest
-from bixie_bridge import (KeyedTaskQueue, create_diagnostic_report,
+import io
+from bixie_bridge import (DiscordClient, KeyedTaskQueue, create_diagnostic_report,
     server_lifecycle_event, member_lifecycle_event, reaction_lifecycle_event, evaluate_permissions)
 
 class QueueTests(unittest.IsolatedAsyncioTestCase):
@@ -51,5 +52,23 @@ class DiagnosticsTests(unittest.TestCase):
         denied = evaluate_permissions("discord", str(1 << 3), str(1 << 28))
         self.assertFalse(denied["allowed"])
         self.assertEqual(denied["missing"]["granted"], ["MANAGE_ROLES"])
+
+
+class CompatibilityLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_native_lifecycle_events_are_forwarded_with_explicit_bridge_names(self):
+        client = DiscordClient(log_stream=io.StringIO())
+        received: list[tuple[str, str]] = []
+        client.add_listener(lambda item: received.append(("channel", item.id)), "on_bridge_channel_update")
+        client.add_listener(lambda item: received.append(("role", item.id)), "on_bridge_role_update")
+        client.add_listener(lambda item: received.append(("member", item.id)), "on_bridge_member_update")
+        client.add_listener(lambda item: received.append(("reaction", item.id)), "on_bridge_reaction_add")
+        await client._native_channel_update({"id": "c1", "name": "updates"})
+        await client._native_role_update({"id": "r1", "name": "Helpers"})
+        await client._native_member_update({"id": "u1", "username": "User"})
+        await client._native_reaction_add({"id": "rx1", "message_id": "m1"})
+        self.assertEqual(received, [
+            ("channel", "c1"), ("role", "r1"), ("member", "u1"), ("reaction", "rx1")
+        ])
+
 
 if __name__ == "__main__": unittest.main()
