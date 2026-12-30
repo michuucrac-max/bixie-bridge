@@ -67,3 +67,42 @@ def translate_discord_permissions(value: Any) -> dict[str, Any]:
 
 def translate_matador_permissions(value: Any) -> dict[str, Any]:
     return _translate(value, "matadorBit", "discordBit", "discordName")
+
+
+
+def inspect_permissions(platform: str, value: Any) -> dict[str, Any]:
+    """Inspect a permission bitfield already resolved by the native host."""
+    if platform not in {"discord", "matador"}:
+        raise ValueError("platform must be discord or matador.")
+    mask = _parse_mask(value)
+    source_field = "discordBit" if platform == "discord" else "matadorBit"
+    name_field = "discordName" if platform == "discord" else "matadorName"
+    names = {int(item[source_field]): str(item[name_field]) for item in _load_mappings()}
+    granted: list[str] = []
+    unsupported: list[str] = []
+    bit = 0
+    remaining = mask
+    while remaining:
+        if remaining & 1:
+            name = names.get(bit)
+            if name: granted.append(name)
+            else: unsupported.append("BIT_" + str(bit))
+        remaining >>= 1
+        bit += 1
+    return {"platform": platform, "bitfield": str(mask), "granted": granted, "unsupported": unsupported}
+
+
+def evaluate_permissions(platform: str, actual_value: Any, required_value: Any) -> dict[str, Any]:
+    """Compare effective bitfields supplied by the SDK; do not infer role hierarchy."""
+    if platform not in {"discord", "matador"}:
+        raise ValueError("platform must be discord or matador.")
+    actual = _parse_mask(actual_value)
+    required = _parse_mask(required_value)
+    missing = required & ~actual
+    return {
+        "platform": platform, "allowed": (actual & required) == required,
+        "actual": inspect_permissions(platform, actual),
+        "required": inspect_permissions(platform, required),
+        "missing": inspect_permissions(platform, missing),
+        "note": "Compares supplied effective bitfields; it does not resolve platform role hierarchy or channel overwrites.",
+    }
