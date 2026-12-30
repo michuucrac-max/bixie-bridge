@@ -84,8 +84,10 @@ class Embed:
     def __init__(
         self, *, title: str | None = None, description: str | None = None,
         colour: Colour | int | None = None, color: Colour | int | None = None,
-        url: str | None = None, **_: Any
+        url: str | None = None, **kwargs: Any
     ) -> None:
+        if kwargs:
+            raise BridgeCompatibilityError("Unsupported Embed options: " + ", ".join(sorted(kwargs)))
         self.title = title
         self.description = description
         selected = colour if colour is not None else color
@@ -203,7 +205,11 @@ class Message(_Entity):
         super().__init__(data)
         self._bot = bot
         self.content = str(data.get("content") or "")
-        self.channel_id = str(data.get("channel_id") or data.get("channel", {}).get("id", ""))
+        raw_channel = data.get("channel")
+        channel_id = data.get("channel_id") or (
+            raw_channel.get("id") if isinstance(raw_channel, dict) else raw_channel
+        )
+        self.channel_id = str(channel_id or "")
         self.author = User(data.get("author") or {})
         self.channel = bot.get_channel(self.channel_id) or TextChannel(bot, channel_id=self.channel_id)
         server_id = data.get("server_id") or data.get("guild_id")
@@ -444,7 +450,7 @@ class Client:
             cards.append(item.to_matador_card())
         if cards:
             payload["cards"] = cards
-        allowed = {"reply_to", "private"}
+        allowed = {"reply_to"}
         extra = {key: value for key, value in kwargs.items() if key in allowed}
         unknown = set(kwargs) - allowed - {"file", "files", "attachments", "view", "stickers"}
         if unknown:
