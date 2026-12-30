@@ -552,6 +552,17 @@ class Client:
         member = data.get("member", data)
         await self._emit("on_member_remove", _Entity(member))
 
+    def add_view(self, view: Any, *, message_id: str | int | None = None) -> None:
+        """Register a persistent view's callbacks during setup_hook."""
+        if message_id is not None:
+            raise BridgeCompatibilityError(
+                "Message-specific view registration is not implemented; register a persistent view globally."
+            )
+        if not hasattr(view, "to_matador") or not hasattr(view, "children"):
+            raise TypeError("view must be a discord.ui.View.")
+        view.to_matador()
+        self._register_view(view)
+
     def _register_view(self, view: Any) -> None:
         native = self._require_native()
         if not hasattr(native, "_handle"):
@@ -654,14 +665,22 @@ class Client:
         app_id = (await native.me())["id"]
         existing_items = await native.commands.list(app_id)
         existing = []
+        unscoped = []
         for item in existing_items or []:
             item_server = item.get("server_id") or item.get("server")
             if item_server is not None and str(item_server) == str(self.test_server):
                 existing.append(item)
+            elif item_server is None:
+                unscoped.append(item)
 
         prepared = []
         for app_command in tree.get_commands():
             definition = app_command.to_matador()
+            if any(item.get("name") == definition["name"] for item in unscoped):
+                raise BridgeCompatibilityError(
+                    "The command list contains '" + definition["name"] +
+                    "' without a verifiable server scope. Bridge will not risk creating a duplicate."
+                )
             conflicts = [
                 item for item in existing
                 if item.get("name") == definition["name"]
