@@ -22,10 +22,11 @@ The current 0.2.0 source includes:
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
 - An initial Matador REST/Gateway driver for that facade.
 - Message, simple card/embed, basic button/menu, channel, role, interaction and command-registration translations.
+- Slash-command builders and an environment-selected Matator driver, so basic bots can keep their usual Discord.js-shaped imports.
 - A callback driver contract for custom or future platform integrations.
 - The original bidirectional event protocol, data translators, permission map, identity map and deduplication helpers.
 
-**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, file transfer, voice, advanced interactions, automatic source rewriting, a Matador-Python-to-Discord facade and a Discord destination driver are still incomplete. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
+**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, file transfer, voice, advanced interactions, automatic source rewriting, a Matator-Python-to-Discord facade and a native Discord destination driver are still incomplete. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
 
 ## Installation
 
@@ -71,32 +72,58 @@ See [Migration and API compatibility](docs/MIGRATION.md) for the current contrac
 
 The first facade is exposed through the `bixie-bridge/discord` entry point. It provides familiar names for a limited set of discord.js-style APIs, while the destination driver performs the actual platform connection and operations.
 
-### Discord.js-shaped bot running on Matador
+### Keep the usual discord.js import
+
+After the npm package is published, a JavaScript project that imports from the main `discord.js` entry point can use an npm alias instead of changing every import:
+
+~~~json
+{
+  "dependencies": {
+    "discord.js": "npm:bixie-bridge@0.2.0"
+  }
+}
+~~~
+
+Set the target and a disposable test server in the environment:
+
+~~~env
+BIXIE_BRIDGE_TARGET=matador
+MATADOR_TEST_SERVER_ID=your-test-server-id
+~~~
+
+The environment variable already passed to `client.login(...)` must now contain the Matador bot token. Its name in your original code can stay the same; only the secret value changes.
 
 ~~~js
-import { Client, GatewayIntentBits } from "bixie-bridge/discord";
-import { MatadorDriver } from "bixie-bridge/matador";
-
-const driver = new MatadorDriver({
-  // Keep command registration isolated while testing.
-  testServerId: process.env.MATADOR_TEST_SERVER_ID
-});
+import { Client, GatewayIntentBits, SlashCommandBuilder } from "discord.js";
 
 const client = new Client({
-  driver,
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages]
 });
 
 client.on("messageCreate", async message => {
-  if (message.content === "!ping") {
-    await message.reply("Pong from Matador.");
+  if (message.content === "!ping") await message.reply("Pong from Matador.");
+});
+
+client.on("interactionCreate", async interaction => {
+  if (interaction.isChatInputCommand() && interaction.commandName === "ping") {
+    await interaction.reply("Pong from Matator.");
   }
 });
 
-await client.login(process.env.MATADOR_TOKEN);
+await client.login(process.env.DISCORD_TOKEN);
+
+const ping = new SlashCommandBuilder()
+  .setName("ping")
+  .setDescription("Check that the bot is online");
+
+await client.application.commands.set([ping]);
 ~~~
 
-The driver connects to the Matador Gateway and uses its REST API for supported operations. It maps text, simple embeds/cards, buttons, menus, a limited set of channel and role operations, interactions and command definitions.
+This example uses the environment-selected Matador driver; you do not have to construct the driver manually. During local development before the registry release, import from `bixie-bridge/discord` and set `BIXIE_BRIDGE_TARGET=matador`.
+
+The driver connects to the Matador Gateway, sends periodic Gateway heartbeats and uses the Matador REST API for supported operations. It maps text, simple embeds/cards, basic buttons/menus, a limited set of channel and role operations, interactions and command definitions.
+
+**The alias only preserves imports from the package entry points Bridge implements.** Imports from `@discordjs/*`, Discord REST helpers, voice packages, or unimplemented discord.js modules still need adaptation. This is an early compatibility facade, not the full discord.js SDK.
 
 **Command safety:** Matador command registration replaces the app's entire command list. Bridge blocks global command replacement unless `allowGlobalCommands: true` is explicitly configured. Set `testServerId` during development; do not use a production server as a test target.
 
