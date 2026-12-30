@@ -268,6 +268,110 @@ class Command:
         self.description = description or inspect.getdoc(callback) or ""
 
 
+
+class InteractionResponse:
+    def __init__(self, interaction: "DiscordInteraction") -> None:
+        self._interaction = interaction
+        self._done = False
+
+    def is_done(self) -> bool:
+        return self._done
+
+    async def send_message(
+        self, content: str | None = None, *,
+        embed: Embed | None = None, embeds: list[Embed] | None = None,
+        ephemeral: bool = False, **kwargs: Any
+    ) -> Any:
+        if self._done:
+            raise BridgeCompatibilityError("An interaction can only receive one initial response.")
+        fields = self._interaction.client._message_fields(
+            content, embed=embed, embeds=embeds, **kwargs
+        )
+        if ephemeral:
+            fields["private"] = True
+        result = await self._interaction.native.reply(**fields)
+        self._done = True
+        return result
+
+    async def defer(self, *, ephemeral: bool = False, thinking: bool = True) -> Any:
+        if self._done:
+            raise BridgeCompatibilityError("This interaction has already been acknowledged.")
+        fields = {"private": True} if ephemeral else {}
+        result = await self._interaction.native.wait(**fields)
+        self._done = True
+        return result
+
+    async def edit_message(
+        self, content: str | None = None, *,
+        embed: Embed | None = None, embeds: list[Embed] | None = None,
+        **kwargs: Any
+    ) -> Any:
+        if self._done:
+            raise BridgeCompatibilityError("This interaction has already been acknowledged.")
+        fields = self._interaction.client._message_fields(
+            content, embed=embed, embeds=embeds, **kwargs
+        )
+        result = await self._interaction.native.update(**fields)
+        self._done = True
+        return result
+
+    async def send_modal(self, *_: Any, **__: Any) -> None:
+        raise BridgeCompatibilityError("Modal responses are not implemented by the Matador adapter.")
+
+
+class InteractionFollowup:
+    def __init__(self, interaction: "DiscordInteraction") -> None:
+        self._interaction = interaction
+
+    async def send(
+        self, content: str | None = None, *,
+        embed: Embed | None = None, embeds: list[Embed] | None = None,
+        ephemeral: bool = False, **kwargs: Any
+    ) -> Message:
+        if ephemeral:
+            raise BridgeCompatibilityError(
+                "Ephemeral follow-up messages have no verified Matador equivalent."
+            )
+        channel_id = self._interaction.channel_id
+        if not channel_id:
+            raise BridgeCompatibilityError("This interaction has no destination channel.")
+        return await self._interaction.client._send(
+            channel_id, content, embed=embed, embeds=embeds, **kwargs
+        )
+
+
+class DiscordInteraction:
+    """Discord-shaped view over one Matador command interaction."""
+
+    def __init__(self, client: "Client", native: Any) -> None:
+        self.client = client
+        self.native = native
+        self.id = str(getattr(native, "id", ""))
+        self.token = str(getattr(native, "token", ""))
+        self.data = getattr(native, "data", {})
+        self.command_name = str(getattr(native, "name", ""))
+        raw_user = getattr(native, "user", None) or {}
+        self.user = User(raw_user)
+        self.guild_id = getattr(native, "server_id", None)
+        self.channel_id = getattr(native, "channel_id", None)
+        self.guild = client.get_guild(self.guild_id) if self.guild_id else None
+        self.channel = (
+            client.get_channel(self.channel_id) or
+            TextChannel(client, channel_id=self.channel_id)
+        ) if self.channel_id else None
+        self.response = InteractionResponse(self)
+        self.followup = InteractionFollowup(self)
+
+    async def edit_original_response(self, content: str | None = None, **kwargs: Any) -> Any:
+        fields = self.client._message_fields(content, **kwargs)
+        return await self.native.edit(**fields)
+
+    async def delete_original_response(self) -> Any:
+        return await self.native.delete()
+
+    async def original_response(self) -> Message | None:
+        return None
+
 class Client:
     def __init__(
         self, *, intents: Intents | None = None, test_server: str | None = None,
@@ -286,6 +390,10 @@ class Client:
         self.user: User | None = None
         self.guilds: list[Guild] = []
         self._ready = asyncio.Event()
+
+    async def setup_hook(self) -> None:
+        """Runs after the native driver is created and before its connection starts."""
+        return None
 
     def event(self, callback: Callable[..., Any] | None = None):
         def register(function: Callable[..., Any]):
@@ -476,12 +584,87 @@ class Client:
         result = await self._require_native().messages.send(channel_id, **fields)
         return Message(self, dict(result))
 
+
+    async def _sync_app_commands(self, tree: Any, *, guild: Any = None) -> list[Any]:
+        if self._native is None:
+            raise RuntimeError("Application commands can only sync during setup_hook, before the bot connects.")
+        if guild is not None:
+            guild_id = str(getattr(guild, "id", guild))
+            if not self.test_server or guild_id != str(self.test_server):
+                raise BridgeCompatibilityError(
+                    "Slash commands can only be registered in MATADOR_TEST_SERVER_ID / test_server."
+                )
+        if not self.test_server:
+            raise BridgeCompatibilityError(
+                "Slash-command registration requires an explicit test_server or MATADOR_TEST_SERVER_ID. "
+                "Bridge will not replace the global Matador command list."
+            )
+        native = self._native
+        if not hasattr(native, "commands") or not hasattr(native.commands, "create"):
+            raise BridgeCompatibilityError("The installed Matador SDK does not expose command creation.")
+        if not hasattr(native, "me") or not hasattr(native, "_handle"):
+            raise BridgeCompatibilityError("The installed Matador SDK lacks the required bot command hooks.")
+
+        app_id = (await native.me())["id"]
+        existing_items = await native.commands.list(app_id)
+        existing = []
+        for item in existing_items or []:
+            item_server = item.get("server_id") or item.get("server")
+            if item_server is not None and str(item_server) == str(self.test_server):
+                existing.append(item)
+
+        prepared = []
+        for app_command in tree.get_commands():
+            definition = app_command.to_matador()
+            conflicts = [
+                item for item in existing
+                if item.get("name") == definition["name"]
+            ]
+            if conflicts:
+                if len(conflicts) > 1:
+                    raise BridgeCompatibilityError(
+                        "Multiple test-server commands share the name '" + definition["name"] + "'."
+                    )
+                prior = conflicts[0]
+                prior_about = prior.get("about") or prior.get("description")
+                prior_options = prior.get("options") or []
+                if prior_about != definition["about"] or prior_options != definition.get("options", []):
+                    raise BridgeCompatibilityError(
+                        "The test server already has a different command named '" + definition["name"] +
+                        "'. Rename it or update it manually; Bridge will not delete or overwrite it."
+                    )
+                prepared.append((app_command, definition, False))
+            else:
+                prepared.append((app_command, definition, True))
+
+        for app_command, definition, create in prepared:
+            if create:
+                fields = {
+                    "name": definition["name"],
+                    "about": definition["about"],
+                    "server": self.test_server,
+                }
+                if "options" in definition:
+                    fields["options"] = definition["options"]
+                await native.commands.create(app_id, **fields)
+
+            async def invoke(matador_interaction: Any, **options: Any):
+                interaction = DiscordInteraction(self, matador_interaction)
+                result = app_command.callback(interaction, **options)
+                if inspect.isawaitable(result):
+                    await result
+
+            native._handle("command", definition["name"])(invoke)
+
+        return tree.get_commands()
+
     async def start(self, token: str, *, reconnect: bool = True) -> None:
         if not isinstance(token, str) or not token.strip():
             raise ValueError("A Matador bot token is required.")
         self._token = token
         self._native = self._make_native(token)
         self._bind_native(self._native)
+        await self.setup_hook()
         await self._native.start()
 
     async def close(self) -> None:
@@ -502,6 +685,8 @@ class Bot(Client):
             raise TypeError("command_prefix must be a string, a sequence of strings or a callable.")
         self.command_prefix = command_prefix
         self._commands: dict[str, Command] = {}
+        from discord.app_commands import CommandTree
+        self.tree = CommandTree(self)
 
     def command(
         self, name: str | None = None, *, aliases: list[str] | tuple[str, ...] = (),
