@@ -51,6 +51,10 @@ const packageManifest = {
   exports: { ".": "./index.js" },
   engines: { node: ">=22" },
   license: sourceManifest.license ?? "UNLICENSED",
+  repository: {
+    type: "git",
+    url: "https://github.com/michuucrac-max/bixie-bridge.git"
+  },
   files: ["index.js", "README.md", "LICENSE"]
 };
 
