@@ -161,7 +161,7 @@ test("BridgeAdapter resolves destination IDs, delivers once and reports duplicat
     resolveTarget: async source => ({
       platform: "matador",
       server_id: "m-server",
-      resource_type: source.resource_type,
+      resource_type: "channel",
       resource_id: "m-channel"
     }),
     translate: async event => ({ payload: event.payload, warnings: ["example_warning"] }),
@@ -196,7 +196,7 @@ test("BridgeAdapter releases an event ID when delivery fails so it can retry", a
     targetPlatform: "discord",
     resolveTarget: async source => ({
       platform: "discord", server_id: "d-server",
-      resource_type: source.resource_type, resource_id: "d-channel"
+      resource_type: "channel", resource_id: "d-channel"
     }),
     translate: async () => ({ payload: { content: "hello" } }),
     deliver: async () => {
