@@ -601,7 +601,7 @@ class Client:
         view = kwargs.pop("view", None)
         if view is not None:
             if not hasattr(view, "to_matador") or not hasattr(view, "children"):
-                raise TypeError("view must be a discord.ui.View.")
+                raise BridgeCompatibilityError("view must be a supported discord.ui.View.")
             component_payload = view.to_matador()
             self._register_view(view)
         else:
