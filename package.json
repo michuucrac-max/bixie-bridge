@@ -17,6 +17,7 @@
     "src/",
     "protocol/",
     "python/bixie_bridge/data/",
+    "examples/",
     "README.md",
     "LICENSE",
     "docs/"
