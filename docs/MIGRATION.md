@@ -12,6 +12,7 @@ The current compatibility milestone includes:
 - a JavaScript compatibility facade for an initial subset of discord.js;
 - an initial JavaScript Matador REST/Gateway driver;
 - basic message, card/embed, button/menu, channel, role, interaction and command translations;
+- basic slash-command builders and an environment-selected Matador driver.
 - a callback driver contract for custom integrations.
 
 The Matador driver has mocked-transport tests, not live end-to-end validation against a real bot account. It does not yet cover the whole discord.js API, file transfers, voice, webhooks, complete component semantics or all permission operations. The inverse Matador-Python-to-Discord facade and a native Discord destination driver are still roadmap work. The scanner does not rewrite source files.
@@ -36,32 +37,53 @@ The current migrate command is read-only. It identifies SDK usage and classifies
 
 The package exposes an initial Discord.js-shaped facade at `bixie-bridge/discord`. It includes a limited Client, event, message, channel, guild, collection, builder and interaction surface. It is not a drop-in replacement for all discord.js APIs.
 
-### Using the Matador driver
+### Minimise changes to an existing discord.js bot
+
+Once the npm release is available, a bot using the main `discord.js` package entry point can replace that dependency with an npm alias:
+
+~~~json
+{
+  "dependencies": {
+    "discord.js": "npm:bixie-bridge@0.2.0"
+  }
+}
+~~~
+
+Then configure the target and test server:
+
+~~~env
+BIXIE_BRIDGE_TARGET=matador
+MATADOR_TEST_SERVER_ID=your-test-server-id
+~~~
+
+The existing token environment variable passed to `client.login(...)` must contain the Matador bot token. The variable name and the login call can stay unchanged.
 
 ~~~js
-import { Client, GatewayIntentBits } from "bixie-bridge/discord";
-import { MatadorDriver } from "bixie-bridge/matador";
+import { Client, GatewayIntentBits, SlashCommandBuilder } from "discord.js";
 
-const driver = new MatadorDriver({
-  testServerId: process.env.MATADOR_TEST_SERVER_ID
-});
 const client = new Client({
-  driver,
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages]
 });
 
-client.on("messageCreate", async message => {
-  if (message.content === "!ping") await message.reply("Pong");
+client.on("messageCreate", message => {
+  if (message.content === "!ping") message.reply("Pong");
 });
 
-await client.login(process.env.MATADOR_TOKEN);
+await client.login(process.env.DISCORD_TOKEN);
+
+const ping = new SlashCommandBuilder()
+  .setName("ping")
+  .setDescription("Check the bot");
+await client.application.commands.set([ping]);
 ~~~
 
-Install the optional `ws` dependency with the package to use the Gateway transport. The driver reads a bot token at runtime and sends it only in the Matador REST Authorization header and Gateway connection header.
+For local development before the npm release, import from `bixie-bridge/discord` instead of `discord.js`. The Matador driver is selected automatically when `BIXIE_BRIDGE_TARGET=matador`; explicit construction through `bixie-bridge/matador` is also supported.
+
+The driver uses the optional `ws` dependency for Gateway transport, sends periodic heartbeats and uses the Matador REST API for supported operations. The existing token value is sent only in the Matador REST and Gateway Authorization headers.
 
 Matador command registration replaces the app's full command list. Bridge therefore blocks global command replacement unless `allowGlobalCommands: true` is explicitly configured. Set `testServerId` during development.
 
-The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It does not reconnect the Gateway automatically yet; a closed connection is reported to the host.
+The driver currently supports the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). Unsupported operations fail visibly. It sends Gateway heartbeats but does not reconnect automatically yet; a closed connection is reported to the host.
 
 ## Compatibility and driver rules
 
