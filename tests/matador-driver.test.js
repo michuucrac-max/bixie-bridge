@@ -10,6 +10,7 @@ class FakeWebSocket extends EventEmitter {
     this.url = url;
     this.options = options;
     this.readyState = 0;
+    this.pingCount = 0;
     FakeWebSocket.instances.push(this);
     setImmediate(() => {
       this.readyState = 1;
@@ -27,6 +28,10 @@ class FakeWebSocket extends EventEmitter {
         }
       })));
     });
+  }
+  ping(callback) {
+    this.pingCount += 1;
+    callback?.();
   }
   close(code = 1000, reason = "") {
     this.readyState = 3;
@@ -151,5 +156,43 @@ test("MatadorDriver uses explicit unsupported-operation failures", async () => {
     driver.request("messages.create", { channelId: "channel-1", payload: { files: ["report.pdf"] } }),
     /File and attachment transfer is not implemented/
   );
+  await driver.disconnect();
+});
+
+
+test("MatadorDriver sends periodic Gateway heartbeats and clears its timer", async () => {
+  const driver = new MatadorDriver({
+    heartbeatMs: 5,
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async () => response({ id: "app-1" })
+  });
+  await driver.connect({ token: "token", emit: () => {} });
+  const socket = FakeWebSocket.instances.at(-1);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.ok(socket.pingCount >= 1);
+  assert.ok(driver.heartbeatTimer);
+  await driver.disconnect();
+  assert.equal(driver.heartbeatTimer, null);
+});
+
+test("MatadorDriver authenticates interaction replies with the interaction token", async () => {
+  const requests = [];
+  const driver = new MatadorDriver({
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async (url, init) => {
+      requests.push({ url: String(url), init });
+      if (String(url).endsWith("/bot")) return response({ id: "app-1" });
+      return response({ accepted: true });
+    }
+  });
+  await driver.connect({ token: "bot-token", emit: () => {} });
+  await driver.request("interactions.reply", {
+    interactionId: "interaction-1",
+    interactionToken: "interaction-secret",
+    payload: { content: "Hello", private: true }
+  });
+  const request = requests.at(-1);
+  assert.equal(new URL(request.url).pathname, "/api/v1/interactions/interaction-1/interaction-secret");
+  assert.deepEqual(JSON.parse(request.init.body), { content: "Hello", private: true });
   await driver.disconnect();
 });
