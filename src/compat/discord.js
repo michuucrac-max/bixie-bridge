@@ -36,7 +36,11 @@ export const Events = Object.freeze({
   GuildUpdate: "guildUpdate",
   GuildDelete: "guildDelete",
   InteractionCreate: "interactionCreate",
-  Error: "error"
+  Error: "error",
+  Disconnect: "disconnect",
+  Reconnecting: "reconnecting",
+  Reconnected: "reconnected",
+  Log: "log"
 });
 
 export const GatewayIntentBits = Object.freeze({
@@ -187,7 +191,13 @@ export class Client extends EventEmitter {
 
   async _request(operation, payload = {}) {
     if (this.destroyed) throw new Error("The compatibility client has been destroyed.");
-    const result = await this.driver.request(operation, payload);
+    let result;
+    try {
+      result = await this.driver.request(operation, payload);
+    } catch (error) {
+      if (this.listenerCount(Events.Error) > 0) this.emit(Events.Error, error);
+      throw error;
+    }
     if (!result || typeof result !== "object" || Array.isArray(result)) return result;
 
     if (operation === "messages.create" || operation === "messages.edit") {
@@ -223,8 +233,41 @@ export class Client extends EventEmitter {
     if (event === Events.ClientReady || event === Events.Ready) {
       if (!this.readyAt) this.readyAt = new Date();
       if (args[0]?.user) this.user = args[0].user;
+      if (Array.isArray(args[0]?.guilds)) {
+        for (const guild of args[0].guilds) this._cacheGuild(guild);
+      }
+      if (Array.isArray(args[0]?.channels)) {
+        for (const channel of args[0].channels) this._cacheChannel(channel);
+      }
       this.emit(Events.ClientReady, this);
       this.emit(Events.Ready, this);
+      return;
+    }
+    if (event === "disconnect") {
+      this.readyAt = null;
+      this.emit(Events.Disconnect, args[0] ?? {});
+      return;
+    }
+    if (event === "reconnecting") {
+      this.emit(Events.Reconnecting, args[0] ?? {});
+      return;
+    }
+    if (event === "reconnected") {
+      if (args[0]?.user) this.user = args[0].user;
+      if (Array.isArray(args[0]?.guilds)) {
+        this.guilds.cache.clear();
+        for (const guild of args[0].guilds) this._cacheGuild(guild);
+      }
+      if (Array.isArray(args[0]?.channels)) {
+        this.channels.cache.clear();
+        for (const channel of args[0].channels) this._cacheChannel(channel);
+      }
+      this.readyAt = new Date();
+      this.emit(Events.Reconnected, this);
+      return;
+    }
+    if (event === "log") {
+      this.emit(Events.Log, args[0]);
       return;
     }
     if (event === Events.MessageCreate && args[0] && !(args[0] instanceof BridgeMessage)) {
@@ -254,8 +297,20 @@ export class Client extends EventEmitter {
       this.emit(event, this._cacheChannel(args[0]));
       return;
     }
+    if (event === Events.ChannelDelete && args[0]) {
+      const channelId = String(args[0].id ?? args[0].channel_id ?? "");
+      if (channelId) this.channels.cache.delete(channelId);
+      this.emit(event, args[0]);
+      return;
+    }
     if ([Events.GuildCreate, Events.GuildUpdate].includes(event) && args[0]) {
       this.emit(event, this._cacheGuild(args[0]));
+      return;
+    }
+    if (event === Events.GuildDelete && args[0]) {
+      const guildId = String(args[0].id ?? args[0].server_id ?? "");
+      if (guildId) this.guilds.cache.delete(guildId);
+      this.emit(event, args[0]);
       return;
     }
     this.emit(event, ...args);
