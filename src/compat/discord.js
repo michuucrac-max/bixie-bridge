@@ -155,7 +155,23 @@ export class Client extends EventEmitter {
 
   async _request(operation, payload = {}) {
     if (this.destroyed) throw new Error("The compatibility client has been destroyed.");
-    return this.driver.request(operation, payload);
+    const result = await this.driver.request(operation, payload);
+    if (!result || typeof result !== "object" || Array.isArray(result)) return result;
+
+    if (operation === "messages.create" || operation === "messages.edit") {
+      return new BridgeMessage(this, {
+        ...result,
+        id: result.id ?? payload.messageId,
+        channel_id: result.channel_id ?? payload.channelId
+      });
+    }
+    if (["channels.fetch", "channels.create", "channels.update"].includes(operation)) {
+      return this._cacheChannel(result);
+    }
+    if (["guilds.fetch", "guilds.create"].includes(operation)) {
+      return this._cacheGuild(result);
+    }
+    return result;
   }
 
   _cacheChannel(data) {
@@ -175,13 +191,27 @@ export class Client extends EventEmitter {
     if (event === Events.ClientReady || event === Events.Ready) {
       if (!this.readyAt) this.readyAt = new Date();
       if (args[0]?.user) this.user = args[0].user;
-      this.emit(event, args[0] ?? this);
+      this.emit(Events.ClientReady, this);
+      this.emit(Events.Ready, this);
       return;
     }
     if (event === Events.MessageCreate && args[0] && !(args[0] instanceof BridgeMessage)) {
       const message = new BridgeMessage(this, args[0]);
       this._cacheChannel(message.channel);
       this.emit(event, message);
+      return;
+    }
+    if (event === Events.MessageUpdate) {
+      let [oldMessage, newMessage] = args;
+      if (newMessage === undefined) [oldMessage, newMessage] = [null, oldMessage];
+      const before = oldMessage && !(oldMessage instanceof BridgeMessage) ? new BridgeMessage(this, oldMessage) : oldMessage;
+      const after = newMessage && !(newMessage instanceof BridgeMessage) ? new BridgeMessage(this, newMessage) : newMessage;
+      if (after?.channel) this._cacheChannel(after.channel);
+      this.emit(event, before, after);
+      return;
+    }
+    if (event === Events.MessageDelete && args[0] && !(args[0] instanceof BridgeMessage)) {
+      this.emit(event, new BridgeMessage(this, args[0]));
       return;
     }
     if (event === Events.InteractionCreate && args[0] && !(args[0] instanceof BridgeInteraction)) {
