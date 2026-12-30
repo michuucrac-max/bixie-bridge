@@ -25,8 +25,9 @@ function validatePlatform(value, field) {
 
 function normalizeAttachment(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new AttachmentTransferError("Attachment descriptor must be an object.", "INVALID_ATTACHMENT");
-  const filename = String(value.filename ?? value.name ?? "").normalize("NFKC")
-    .replace(/[\/\\\u0000-\u001F\u007F]/g, "_").replace(/\s+/g, " ").trim().slice(0, 255);
+  const rawFilename = String(value.filename ?? value.name ?? "").normalize("NFKC");
+  if (/[\/\\\u0000-\u001F\u007F]/.test(rawFilename)) throw new AttachmentTransferError("Attachment filename contains path separators or control characters.", "INVALID_FILENAME");
+  const filename = rawFilename.replace(/\s+/g, " ").trim().slice(0, 255);
   if (!filename || filename === "." || filename === "..") throw new AttachmentTransferError("Attachment filename is empty or unsafe.", "INVALID_FILENAME");
   const content_type = String(value.content_type ?? value.contentType ?? "application/octet-stream").trim().toLowerCase();
   if (!/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(content_type)) throw new AttachmentTransferError("Attachment MIME type is invalid.", "INVALID_CONTENT_TYPE");
