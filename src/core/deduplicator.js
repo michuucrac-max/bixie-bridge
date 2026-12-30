@@ -33,6 +33,13 @@ export class EventDeduplicator {
     }
   }
 
+  forget(eventId) {
+    if (typeof eventId !== "string" || !eventId.trim()) {
+      throw new TypeError("eventId must be a non-empty string.");
+    }
+    return this.seen.delete(eventId.trim());
+  }
+
   clear() {
     this.seen.clear();
   }
