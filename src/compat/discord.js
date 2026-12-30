@@ -1,0 +1,233 @@
+import { EventEmitter } from "node:events";
+import { Collection } from "./collection.js";
+import { BridgeChannel, BridgeGuild, BridgeMessage, normalizePayload } from "./entities.js";
+
+export { Collection } from "./collection.js";
+export { BridgeDriverError, CallbackDriver } from "./driver.js";
+
+export const Events = Object.freeze({
+  ClientReady: "clientReady",
+  Ready: "ready",
+  MessageCreate: "messageCreate",
+  MessageUpdate: "messageUpdate",
+  MessageDelete: "messageDelete",
+  ChannelCreate: "channelCreate",
+  ChannelUpdate: "channelUpdate",
+  ChannelDelete: "channelDelete",
+  GuildCreate: "guildCreate",
+  GuildUpdate: "guildUpdate",
+  GuildDelete: "guildDelete",
+  InteractionCreate: "interactionCreate",
+  Error: "error"
+});
+
+export const GatewayIntentBits = Object.freeze({
+  Guilds: 1 << 0,
+  GuildMembers: 1 << 1,
+  GuildModeration: 1 << 2,
+  GuildExpressions: 1 << 3,
+  GuildIntegrations: 1 << 4,
+  GuildWebhooks: 1 << 5,
+  GuildInvites: 1 << 6,
+  GuildVoiceStates: 1 << 7,
+  GuildPresences: 1 << 8,
+  GuildMessages: 1 << 9,
+  GuildMessageReactions: 1 << 10,
+  GuildMessageTyping: 1 << 11,
+  DirectMessages: 1 << 12,
+  DirectMessageReactions: 1 << 13,
+  DirectMessageTyping: 1 << 14,
+  MessageContent: 1 << 15,
+  GuildScheduledEvents: 1 << 16
+});
+
+export const Partials = Object.freeze({
+  User: 0,
+  Channel: 1,
+  GuildMember: 2,
+  Message: 3,
+  Reaction: 4,
+  GuildScheduledEvent: 5,
+  ThreadMember: 6
+});
+
+function builderData(value) {
+  return normalizePayload(value);
+}
+
+export class EmbedBuilder {
+  constructor(data = {}) {
+    this.data = { ...data };
+  }
+  setTitle(value) { this.data.title = String(value); return this; }
+  setDescription(value) { this.data.description = String(value); return this; }
+  setColor(value) { this.data.color = value; return this; }
+  setURL(value) { this.data.url = String(value); return this; }
+  setTimestamp(value = new Date()) { this.data.timestamp = new Date(value).toISOString(); return this; }
+  setAuthor(value) { this.data.author = { ...value }; return this; }
+  setFooter(value) { this.data.footer = { ...value }; return this; }
+  setImage(url) { this.data.image = { url: String(url) }; return this; }
+  setThumbnail(url) { this.data.thumbnail = { url: String(url) }; return this; }
+  addFields(...fields) {
+    const values = fields.flat().map(field => ({ ...field }));
+    this.data.fields = [...(this.data.fields || []), ...values];
+    return this;
+  }
+  setFields(...fields) { this.data.fields = fields.flat().map(field => ({ ...field })); return this; }
+  toJSON() { return structuredClone(this.data); }
+}
+
+export class ButtonBuilder {
+  constructor(data = {}) { this.data = { ...data }; }
+  setCustomId(value) { this.data.custom_id = String(value); return this; }
+  setLabel(value) { this.data.label = String(value); return this; }
+  setStyle(value) { this.data.style = value; return this; }
+  setDisabled(value = true) { this.data.disabled = Boolean(value); return this; }
+  setURL(value) { this.data.url = String(value); return this; }
+  setEmoji(value) { this.data.emoji = builderData(value); return this; }
+  toJSON() { return structuredClone(this.data); }
+}
+
+export class ActionRowBuilder {
+  constructor(data = {}) { this.data = { ...data, components: [...(data.components || [])] }; }
+  addComponents(...components) {
+    this.data.components.push(...components.flat().map(builderData));
+    return this;
+  }
+  setComponents(...components) {
+    this.data.components = components.flat().map(builderData);
+    return this;
+  }
+  toJSON() { return structuredClone(this.data); }
+}
+
+/**
+ * Discord.js-shaped client facade. It only works with an explicitly supplied
+ * Bridge driver; this package does not guess platform endpoints or credentials.
+ */
+export class Client extends EventEmitter {
+  constructor(options = {}) {
+    super();
+    if (!options.driver || typeof options.driver.connect !== "function" ||
+        typeof options.driver.request !== "function") {
+      throw new TypeError("Client requires a Bridge driver with connect() and request() methods.");
+    }
+    this.driver = options.driver;
+    this.options = { ...options };
+    this.user = null;
+    this.readyAt = null;
+    this.destroyed = false;
+    this.guilds = { cache: new Collection() };
+    this.channels = { cache: new Collection() };
+    this.users = { cache: new Collection() };
+  }
+
+  isReady() { return Boolean(this.readyAt) && !this.destroyed; }
+
+  async login(token) {
+    const credential = String(token || "").trim();
+    if (!credential) throw new TypeError("A platform token must be supplied to Client.login().");
+    this.destroyed = false;
+    const result = await this.driver.connect({
+      token: credential,
+      intents: this.options.intents || [],
+      partials: this.options.partials || [],
+      emit: (eventName, ...args) => this._receive(eventName, ...args)
+    });
+    if (result?.user) this.user = result.user;
+    if (Array.isArray(result?.guilds)) {
+      for (const guild of result.guilds) this._cacheGuild(guild);
+    }
+    if (Array.isArray(result?.channels)) {
+      for (const channel of result.channels) this._cacheChannel(channel);
+    }
+    if (result?.ready === true && !this.readyAt) {
+      this.readyAt = new Date();
+      this.emit(Events.ClientReady, this);
+      this.emit(Events.Ready, this);
+    }
+    return this.user?.id ?? null;
+  }
+
+  async destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.readyAt = null;
+    await this.driver.disconnect?.();
+  }
+
+  async _request(operation, payload = {}) {
+    if (this.destroyed) throw new Error("The compatibility client has been destroyed.");
+    return this.driver.request(operation, payload);
+  }
+
+  _cacheChannel(data) {
+    const channel = data instanceof BridgeChannel ? data : new BridgeChannel(this, data);
+    if (channel.id) this.channels.cache.set(channel.id, channel);
+    return channel;
+  }
+
+  _cacheGuild(data) {
+    const guild = data instanceof BridgeGuild ? data : new BridgeGuild(this, data);
+    if (guild.id) this.guilds.cache.set(guild.id, guild);
+    return guild;
+  }
+
+  _receive(eventName, ...args) {
+    const event = String(eventName);
+    if (event === Events.ClientReady || event === Events.Ready) {
+      if (!this.readyAt) this.readyAt = new Date();
+      if (args[0]?.user) this.user = args[0].user;
+      this.emit(event, args[0] ?? this);
+      return;
+    }
+
+    if (event === Events.MessageCreate && args[0] && !(args[0] instanceof BridgeMessage)) {
+      const message = new BridgeMessage(this, args[0]);
+      this._cacheChannel(message.channel);
+      this.emit(event, message);
+      return;
+    }
+
+    if ([Events.ChannelCreate, Events.ChannelUpdate].includes(event) && args[0]) {
+      const channel = this._cacheChannel(args[0]);
+      this.emit(event, channel);
+      return;
+    }
+
+    if (event === Events.GuildCreate && args[0]) {
+      this.emit(event, this._cacheGuild(args[0]));
+      return;
+    }
+
+    this.emit(event, ...args);
+  }
+
+  async fetchChannel(channelId) {
+    const id = String(channelId);
+    const cached = this.channels.cache.get(id);
+    if (cached) return cached;
+    return this._cacheChannel(await this._request("channels.fetch", { channelId: id }));
+  }
+
+  async sendMessage(channelId, payload) {
+    return this._request("messages.create", {
+      channelId: String(channelId),
+      payload: normalizePayload(payload)
+    });
+  }
+
+  async createChannel(guildId, options) {
+    return this._request("channels.create", {
+      guildId: String(guildId),
+      options: normalizePayload(options)
+    });
+  }
+
+  async createRole(guildId, options) {
+    return this._request("roles.create", {
+      guildId: String(guildId),
+      options: normalizePayload(options)
+    });
+  }
+}
