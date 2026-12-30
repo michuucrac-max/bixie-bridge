@@ -2,11 +2,28 @@
 
 This document separates data translators from the bot portability runtime. A field converter does not automatically mean a complete event handler, command system or platform driver exists.
 
+## Source SDK recognition
+
+The preflight scanner recognises the following Discord SDK families. Recognition means Bridge can identify a project for assessment; it does not mean a runtime facade or destination driver exists.
+
+| Language family | Recognised SDKs | Runtime status |
+| --- | --- | --- |
+| JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js partial facade only; Eris and Discordeno are scan-only |
+| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | Scan-only; each needs a Python compatibility layer. discord.py and Pycord share the import name discord, so dependency metadata is used to distinguish them |
+| Java / Kotlin | JDA, Discord4J | Scan-only; JVM runtime not implemented |
+| C# | Discord.Net, DSharpPlus | Scan-only; .NET runtime not implemented |
+| Go | DiscordGo | Scan-only; Go runtime not implemented |
+| Rust | Serenity, Twilight | Scan-only; Rust runtime not implemented |
+| PHP | DiscordPHP | Scan-only; PHP runtime not implemented |
+| Lua | Discordia | Scan-only; Lua runtime not implemented |
+
+The scanner reads common source and dependency files, including package.json, Python dependency manifests, Maven/Gradle files, .csproj, go.mod, Cargo.toml and composer.json. It does not execute source code.
+
 ## Migration runtime status
 
 | Area | Current status | Notes |
 | --- | --- | --- |
-| Project inspection CLI | Available | Read-only scan of supported source files and dependency manifests |
+| Project inspection CLI | Available | Read-only scan of JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP and Lua source files plus common dependency manifests |\n| Multi-SDK framework recognition | Available | 18 Discord SDKs identified for migration planning; recognition is not runtime support |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
 | Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat and environment-based selection; live end-to-end validation still required |
