@@ -892,7 +892,9 @@ class Bot(Client):
         if command is None:
             return
         context = Context(self, message, prefix, command)
-        parameters = list(inspect.signature(command.callback).parameters.values())[1:]
+        parameters = list(inspect.signature(command.callback).parameters.values())
+        if not inspect.ismethod(command.callback):
+            parameters = parameters[1:]
         raw_args = parts[1:]
         args: list[Any] = []
         for index, parameter in enumerate(parameters):
