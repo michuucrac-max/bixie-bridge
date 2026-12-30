@@ -42,6 +42,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Collection cache helpers | Collection | Partial |
 | Text message send/reply/edit/delete | REST operations | Partial |
 | Simple embeds/cards | Title, text, colour and fields | Partial |
+| Persistent UI components | Buttons and single-select menus; explicit IDs and callback registration | Partial |
 | Buttons and string menus | Basic components | Partial; no full interaction-state equivalence |
 | Interaction replies | Reply, defer, edit and delete | Partial |
 | Public interaction follow-up | Sent as a separate channel message | Partial; not tied to the original interaction |
@@ -73,7 +74,10 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | Cogs and prefix-command decorators | `commands.Cog`, `@commands.command`, `@Cog.listener`, add/remove/get_cog | Partial |
 | Extensions | Async `setup(bot)` / `teardown(bot)`, load/unload/reload | Partial; extension dependency management and task loops are not included |
 | Background task loops | Not implemented | Unsupported |
-| Views, buttons, select menus and modals | Not implemented | Unsupported |
+| Persistent `discord.ui.View` | `timeout=None`, explicit IDs, `bot.add_view` | Partial |
+| View buttons | Primary/non-primary button payloads and callbacks | Partial |
+| Select menus | Single-select choices and callbacks | Partial |
+| View timeouts, disabled controls, multi-select and modals | Not implemented | Unsupported |
 | Attachments, voice, webhooks, permission overwrites | Not implemented by this facade | Unsupported |
 
 The Python facade imports under the familiar `discord` and `discord.ext.commands` namespaces. Remove the original `discord.py` or `py-cord` distribution before installing Bixie Bridge: those distributions also own the `discord` import package and cannot safely be installed side-by-side.
