@@ -36,6 +36,8 @@ class SelectOption:
             raise ValueError("SelectOption.label is required.")
         if emoji is not None or default:
             raise ValueError("Select option emoji/default selection are not supported by Matador menus.")
+        if description is not None:
+            raise ValueError("Select option descriptions are not supported by Matador menus.")
         self.label = str(label)
         self.value = str(value if value is not None else label)
         self.description = description
