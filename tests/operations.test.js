@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { KeyedTaskQueue, createDiagnosticReport, diagnoseProject,
+import { BridgeAdapter, KeyedTaskQueue, createDiagnosticReport, diagnoseProject,
   serverLifecycleEvent, memberLifecycleEvent, reactionLifecycleEvent, evaluatePermissions, Events } from "../src/index.js";
 
 test("per-server queue isolates work and honors priority", async () => {
