@@ -1,74 +1,38 @@
-# Host integration examples
+# Installation and host integration
 
-These examples show where the library belongs. They deliberately leave the platform API call to the owning host repository.
+## Product installation
 
-## Bixie Discord (Node.js)
+Bixie Bridge is intended to be installed as a standalone, prebuilt distribution. It is not installed by adding this Git repository as a dependency, submodule or vendored source folder in a consumer repository.
 
-Install the library in the Discord repository:
+**The public installer/release artifacts have not been published yet.** Do not use a Git URL install as a substitute for the intended distribution model.
 
-```bash
-npm install github:michuucrac-max/bixie-bridge
-```
+Once the signed release packages are published, this document will provide the one-line installer for each supported host runtime.
 
-Call it from an existing Discord.js event handler:
+## Host integration
 
-```js
-import {
-  discordRoleToMatador,
-  discordMessageToMatadorCards
-} from "bixie-bridge";
+Installing the software places the runtime on the host machine. The host application's maintainer must still add a small adapter that loads the installed runtime and invokes it from existing event handlers. The Bridge does not patch a bot or start a service on its own.
 
-// Inside an existing GuildRoleUpdate handler:
-const translatedRole = discordRoleToMatador(role);
+### Node.js host
 
-if (translatedRole.metadata.unsupported_permissions.length) {
-  console.warn("[BRIDGE] Unsupported Discord role permissions:", translatedRole.metadata.unsupported_permissions);
-}
+The final Node.js installer will expose a stable module path or package entry point. The Bixie Discord process will load that installed module from its own process. It will keep its existing Discord.js client and Discord token.
 
-// Pass translatedRole.payload to the Matator-side integration through
-// the host application's existing integration mechanism.
+### Python host
 
-// Inside an existing MessageCreate handler:
-const translatedMessage = discordMessageToMatadorCards(message);
-if (translatedMessage.metadata.warnings.length) {
-  console.info("[BRIDGE] Message conversion warnings:", translatedMessage.metadata.warnings);
-}
-```
+The final Python installer will expose the Bridge package in the host Python environment. The Bixie Matator process will import it from its existing process. It will keep its existing Matador SDK client and Matador token.
 
-Bixie Discord keeps its current Discord.js client and Discord token. The bridge does not create a second client or process.
+## Responsibility split
 
-## Bixie Matator (Python)
-
-Install the Python package in the existing Matator environment:
-
-```bash
-python -m pip install "git+https://github.com/michuucrac-max/bixie-bridge.git"
-```
-
-Call the helpers from the existing Matator modules:
-
-```python
-from bixie_bridge import matador_role_to_discord, matador_channel_to_discord
-
-translated_role = matador_role_to_discord(role)
-if translated_role["metadata"]["unsupported_permissions"]:
-    logger.warning(
-        "Unsupported Matador role permissions: %s",
-        translated_role["metadata"]["unsupported_permissions"],
-    )
-
-translated_channel = matador_channel_to_discord(channel)
-```
-
-Bixie Matator keeps its current Matador SDK client and Matador token. The bridge does not start another bot or listener.
-
-## Important boundary
-
-The examples convert payloads only. The host repository must:
+The Bridge converts and validates payloads. The host application must:
 - resolve destination server, role, channel and member IDs;
-- enforce the relevant platform permissions and role hierarchy;
-- call the destination platform API using its own client;
-- record the link and correlation metadata in its own persistence layer;
-- ignore events caused by the bridge's own writes to prevent echo loops.
+- enforce native platform permissions and role hierarchy;
+- perform API calls using its own client;
+- record resource links and correlation metadata in its existing storage;
+- prevent events caused by translated writes from looping back.
 
-Do not pass Discord or Matador tokens into Bixie Bridge, event envelopes or the other host process.
+## No central translator
+
+There is no Bridge daemon, REST API, localhost listener, second bot or message relay. No platform token is sent to a Bixie Bridge service.
+
+## Code visibility
+
+The development source repository is independent from the consumer repositories. Release packages may be compiled and obfuscated so an end user can install them without reading the implementation. Obfuscation is not a guarantee against reverse engineering. If the source repository is public, the source itself remains visible there.
