@@ -94,11 +94,42 @@ The driver currently supports the operations listed in [COMPATIBILITY.md](COMPAT
 - Platform-specific features such as voice, files, webhooks, advanced components and scheduled events require dedicated implementations.
 - Database access, business logic and platform command registries remain application concerns. Bridge must not merge or overwrite them.
 
+## Python discord.py / Pycord facade
+
+For the initial Matador destination runtime, install Bridge with the optional Matador dependency after removing the original `discord.py` or `py-cord` package (both provide the same top-level `discord` import namespace):
+
+~~~bash
+python -m pip uninstall discord.py py-cord
+python -m pip install "bixie-bridge[matador]"
+~~~
+
+A minimal bot keeps its familiar import and command/event pattern:
+
+~~~python
+import discord
+from discord.ext import commands
+
+intents = discord.Intents.default()
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+@bot.event
+async def on_ready():
+    print("Connected as", bot.user.name)
+
+@bot.command()
+async def ping(ctx):
+    await ctx.reply("Pong from Matador!")
+
+bot.run("MATADOR_BOT_TOKEN")
+~~~
+
+The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings and does not register slash commands. Test in a disposable server before switching a real bot.
+
 ## Recognised source SDKs
 
 The scanner recognises discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia.
 
-Only the existing discord.js subset has a JavaScript compatibility facade today. The other SDKs appear in the preflight report so owners can understand what Bridge detected, but they are not yet executable through Bridge. In particular, the shared Python import name used by discord.py and Pycord cannot identify the distribution on its own; declare the dependency in pyproject.toml or requirements.txt.
+The existing discord.js subset has a JavaScript compatibility facade. An initial Python facade now supports a limited shared discord.py / Pycord surface: Client, prefix commands, READY and message events, simple text messages, replies and embeds. It does not support slash commands, cogs, views/components, attachments, voice or the full object model. The other SDKs appear in the preflight report for assessment but are not yet executable through Bridge. In particular, the shared Python import name used by discord.py and Pycord cannot identify the distribution on its own; declare the dependency in pyproject.toml or requirements.txt.
 
 See [FRAMEWORKS.md](FRAMEWORKS.md) for the staged adapter plan.
 
