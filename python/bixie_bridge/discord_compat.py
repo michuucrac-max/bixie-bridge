@@ -593,9 +593,17 @@ class Client:
         native.on("SERVER_UPDATE")(self._native_server_update)
         native.on("SERVER_DELETE")(self._native_server_remove)
         native.on("CHANNEL_CREATE")(self._native_channel_create)
+        native.on("CHANNEL_UPDATE")(self._native_channel_update)
         native.on("CHANNEL_DELETE")(self._native_channel_delete)
+        native.on("ROLE_CREATE")(self._native_role_create)
+        native.on("ROLE_UPDATE")(self._native_role_update)
+        native.on("ROLE_DELETE")(self._native_role_delete)
         native.on("MEMBER_JOIN")(self._native_member_join)
+        native.on("MEMBER_UPDATE")(self._native_member_update)
+        native.on("MEMBER_ROLE_UPDATE")(self._native_member_role_update)
         native.on("MEMBER_LEAVE")(self._native_member_remove)
+        native.on("REACTION_ADD")(self._native_reaction_add)
+        native.on("REACTION_REMOVE")(self._native_reaction_remove)
 
     async def _native_ready(self, data: dict[str, Any]) -> None:
         me = data.get("me") if isinstance(data, dict) else None
@@ -665,12 +673,41 @@ class Client:
     async def _native_channel_create(self, data: dict[str, Any]) -> None:
         await self._emit("on_guild_channel_create", TextChannel(self, dict(data)))
 
+    async def _native_channel_update(self, data: dict[str, Any]) -> None:
+        # The native event supplies the current snapshot, not a guaranteed before/after pair.
+        await self._emit("on_bridge_channel_update", TextChannel(self, dict(data)))
+
     async def _native_channel_delete(self, data: dict[str, Any]) -> None:
         await self._emit("on_guild_channel_delete", TextChannel(self, dict(data)))
+
+    async def _native_role_create(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_role_create", _Entity(dict(data)))
+        await self._emit("on_bridge_role_create", _Entity(dict(data)))
+
+    async def _native_role_update(self, data: dict[str, Any]) -> None:
+        await self._emit("on_bridge_role_update", _Entity(dict(data)))
+
+    async def _native_role_delete(self, data: dict[str, Any]) -> None:
+        await self._emit("on_guild_role_delete", _Entity(dict(data)))
+        await self._emit("on_bridge_role_delete", _Entity(dict(data)))
 
     async def _native_member_join(self, data: dict[str, Any]) -> None:
         member = data.get("member", data)
         await self._emit("on_member_join", _Entity(member))
+
+    async def _native_member_update(self, data: dict[str, Any]) -> None:
+        member = data.get("member", data)
+        await self._emit("on_bridge_member_update", _Entity(dict(member)))
+
+    async def _native_member_role_update(self, data: dict[str, Any]) -> None:
+        member = data.get("member", data)
+        await self._emit("on_bridge_member_role_update", _Entity(dict(member)))
+
+    async def _native_reaction_add(self, data: dict[str, Any]) -> None:
+        await self._emit("on_bridge_reaction_add", _Entity(dict(data)))
+
+    async def _native_reaction_remove(self, data: dict[str, Any]) -> None:
+        await self._emit("on_bridge_reaction_remove", _Entity(dict(data)))
 
     async def _native_member_remove(self, data: dict[str, Any]) -> None:
         member = data.get("member", data)
