@@ -813,6 +813,9 @@ class Client:
         if not isinstance(token, str) or not token.strip():
             raise ValueError("A Matador bot token is required.")
         self._token = token
+        self._ready.clear()
+        self._component_handlers.clear()
+        self._registered_app_commands.clear()
         self._native = self._make_native(token)
         self._bind_native(self._native)
         await self.setup_hook()
