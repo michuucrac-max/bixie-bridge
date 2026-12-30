@@ -648,13 +648,15 @@ class Client:
                     fields["options"] = definition["options"]
                 await native.commands.create(app_id, **fields)
 
-            async def invoke(matador_interaction: Any, **options: Any):
-                interaction = DiscordInteraction(self, matador_interaction)
-                result = app_command.callback(interaction, **options)
-                if inspect.isawaitable(result):
-                    await result
+            def make_handler(callback: Callable[..., Any]):
+                async def invoke(matador_interaction: Any, **options: Any):
+                    interaction = DiscordInteraction(self, matador_interaction)
+                    result = callback(interaction, **options)
+                    if inspect.isawaitable(result):
+                        await result
+                return invoke
 
-            native._handle("command", definition["name"])(invoke)
+            native._handle("command", definition["name"])(make_handler(app_command.callback))
 
         return tree.get_commands()
 
