@@ -1,125 +1,130 @@
 # Architecture
 
-## Overview
+## Product goal
 
-Bixie Bridge is an open-source compatibility library, not a third bot or service. The same protocol is implemented in JavaScript and Python so each host can translate events in its own runtime.
+Bixie Bridge is a bot portability toolkit. Its primary goal is to let an existing bot run on another supported platform while retaining as much of its original application code as possible.
 
-- No Bridge daemon or second bot.
-- No Bridge-owned HTTP listener or public endpoint.
-- No platform clients or tokens inside the library.
-- No shared primary database.
-- No direct dependency between the Bixie and Matator source repositories.
-- No SDK-specific API calls inside the translation core.
+This is not achieved by simply forwarding messages between two bots. The migration runtime needs to present the source SDK's familiar API, then delegate each supported operation to a destination-specific driver.
 
-## Responsibility boundaries
+## Main execution pipeline
 
-### Bridge library
+~~~text
+Existing bot application
+        |
+        v
+Source-compatible API facade
+        |
+        v
+Bridge compatibility runtime
+        |
+        v
+Destination platform driver
+        |
+        v
+Native destination SDK / API
+~~~
 
-Bridge owns:
-- versioned event-envelope validation;
-- deterministic conversion of supported role, channel, permission and message fields;
-- unsupported-field warnings;
-- optional reciprocal resource identity mapping;
-- event de-duplication helpers;
-- a generic adapter pipeline that calls host-supplied callbacks.
+The source bot's business rules should remain in the application. Bridge is responsible for adapting platform concepts, events, payloads and supported operations.
 
-### Host applications
+## Core responsibilities
 
-Each host owns:
-- its native platform client and credentials;
-- event subscriptions and reconnect handling;
-- the platform's command registry and permission checks;
-- mapping lookup and its primary storage;
-- native API calls and API rate-limit handling;
-- durable event checkpoints, retry policy and delivery receipts;
-- the transport that carries events between separate processes, if required.
+### Compatibility runtime
 
-A host adapter is the seam between the existing bot and Bridge. It should stay small: normalize events, provide resource mappings, select a translator, and call the existing platform API through a callback.
+- exposes a documented subset of the source platform API;
+- normalizes platform objects into stable runtime objects;
+- maps supported operations to driver requests;
+- reports unsupported capabilities explicitly;
+- applies safe payload conversion and validation;
+- keeps the source-facing API independent of destination SDK details.
 
-## Event flow
+### Platform drivers
 
-1. A native event is received by the source host.
-2. The source adapter creates a Bridge v1 JSON envelope.
-3. The destination adapter receives the envelope.
-4. The adapter validates the protocol and source platform.
-5. An origin guard and persistent event-ID lookup reject echoes and already completed work.
-6. The host resolves a destination resource ID from its existing mapping store.
-7. Bridge converts the supported fields and returns warnings for unsupported fields.
-8. The host's delivery callback makes the native API call.
-9. The host stores the event ID, source/destination IDs and delivery receipt in its own database.
+Each driver owns:
+- native SDK client or authenticated API transport;
+- credentials and connection lifecycle;
+- event subscriptions and reconnection behavior;
+- conversion between native event objects and the compatibility facade;
+- destination API operations and rate limits;
+- native permission checks and resource validation.
 
-The adapter's in-memory de-duplicator is a short-lived guard only. Durable duplicate prevention belongs in the host's storage.
+The driver must not claim support for an operation it cannot perform.
 
-## Important: transport between processes
+### Migration analyzer
 
-A package cannot directly call code inside another, separately running process. If Bixie and Matator are separate processes, they need a transport for the serialized event envelope:
+The CLI scans a project without executing it. It identifies SDK imports, dependency declarations and common API usage patterns, then classifies findings as partial, review-required or unsupported.
 
-- an authenticated API already owned by the host;
-- local IPC or a named pipe on the same machine;
-- a message queue;
-- or one host process that owns both SDK clients and can call both native APIs.
+The current scanner is a preflight tool only. It does not rewrite source code or prove runtime compatibility.
 
-Bridge does not provide, launch or manage this transport. The host chooses the transport and secures it. If both clients live in one process, the host can pass the envelope directly to the other adapter.
+### Event translation layer
 
-## Event envelope
+The existing protocol remains useful for cross-process event delivery and for applications that intentionally run independent clients on both platforms. It provides:
+- a versioned JSON event envelope;
+- role, channel, permission and message translators;
+- identity mapping helpers;
+- duplicate detection and host adapter callbacks.
 
-Every event includes:
-- `spec` and `version`: protocol identification.
-- `event_id`: unique identifier, generated by the source adapter.
-- `event_type`: a v1 action such as `role.updated` or `message.created`.
-- `occurred_at`: ISO 8601 date-time.
-- `correlation_id`: optional identifier shared by a multi-step operation.
-- `causation_id`: optional event ID that caused this event.
-- `source`: platform, server, resource type and resource ID.
-- `payload`: normalized platform-independent fields and any event data required by the translator.
+The event router is a low-level feature, not the complete bot migration runtime.
 
-The JSON schema is [event.schema.json](../protocol/v1/event.schema.json).
+## Runtime contract
 
-## Identity mapping
+The JavaScript facade currently exposes an initial discord.js-shaped surface from bixie-bridge/discord:
+- Client, Events, GatewayIntentBits and Partials;
+- a Map-based Collection with common helpers;
+- wrappers for basic messages, channels and guilds;
+- simple EmbedBuilder, ButtonBuilder and ActionRowBuilder payload builders;
+- CallbackDriver as the explicit connection and operation boundary.
 
-The same role, channel or message may have unrelated IDs on each platform. Never assume a Discord ID equals a Matador ID.
+The surface is intentionally incomplete. Each new method requires a driver contract, a compatibility note and tests.
 
-The optional JavaScript `IdentityMap` stores reciprocal references by platform, server ID, resource type and resource ID. The host may instead use its own database. The Python adapter intentionally accepts a host mapping callback so Matator can use its existing storage without replacing it.
+The inverse Matador-Python-to-Discord facade and production drivers are roadmap work, not current capabilities.
 
-For message creation, the source resource is a message, but the destination resource is usually a channel. For message edits/deletions, the host may need a mapped destination message ID plus its channel ID.
+## Driver request model
 
-## Permission mapping
+A driver has three core responsibilities:
+1. connect(context) receives the credential and an event callback.
+2. The driver normalizes native events and invokes the callback using documented compatibility event names and payloads.
+3. request(operation, payload) performs a supported destination operation and returns a normalized result.
 
-Both runtimes use the same permission map in `python/bixie_bridge/data/permissions.v1.json`. Permission bit positions are platform-specific. JavaScript uses BigInt and Python uses arbitrary-precision integers so large masks are not rounded.
+An optional disconnect() closes its native connection and subscriptions.
 
-Every set bit without a known equivalent appears in the `unsupported` list. Consumers must log or display these warnings; they must not silently grant broader permissions.
+The driver is the only layer that should know the concrete SDK method names or destination API shape.
 
-Channel permission overwrites require role/member identity mapping and platform-specific precedence rules. They are not automatically applied by the current converters.
+## Data and ownership boundaries
 
-## Messages and cards
+- The original bot retains its application logic and business data.
+- A platform driver owns its native client and credentials.
+- Bridge does not own a central database or platform account.
+- Tokens must never appear in event envelopes, migration reports or source control.
+- Host applications retain their own storage and logs.
+- A bot migration must not merge Discord and Matador command registries or overwrite either platform's existing storage.
 
-The JavaScript and Python runtimes both support:
-- Discord text to Matador card text;
-- Discord embed title, description, colour and simple fields to Matador cards;
-- Matador card title, text, colour and simple fields to Discord embeds.
+## Platform mappings
 
-Attachments, stickers, components, external media and platform-only metadata are reported as warnings. The first release does not transfer binary attachments or media.
+A matching property name is not proof of semantic equivalence. Permissions, channels, message components, interaction lifecycles, roles and member hierarchies must have explicit mappings.
 
-## Loop prevention and retries
+Unknown permissions must be surfaced. Unsupported operations must fail visibly. The runtime must not silently grant broader permissions or pretend that a missing destination feature succeeded.
 
-- Put a Bridge origin marker on every translated write where the destination API supports metadata.
-- Ignore bot/webhook echoes unless an explicit allow-list says otherwise.
-- Persist processed event IDs in host-owned storage.
-- Propagate correlation and causation IDs across multi-step operations.
-- Clear an in-memory event ID after a failed delivery so a retry is possible.
-- Retry only operations known to be safe and idempotent.
-- Never infer a deletion from an incomplete snapshot.
+## Event protocol and identity mapping
 
-## Integration checklist
+The event envelope is documented in event.schema.json. It includes a version, event identifier, source resource, event type and normalized payload.
 
-Before enabling a resource in production:
-1. Install Bridge in the host runtime.
-2. Add a host adapter to existing event handlers.
-3. Implement ID lookup using the host's own storage.
-4. Implement delivery using the host's native client or authenticated transport.
-5. Add origin tagging and persistent de-duplication.
-6. Verify both directions in dedicated test servers.
-7. Test permission mapping, role hierarchy, field limits and API validation.
-8. Test reconnects, concurrent duplicate events and partial failures.
-9. Confirm the adapter cannot write to unrelated servers.
-10. Confirm Discord and Matador command registries and primary storage remain separate.
+Resource IDs are platform-local. The identity map exists to link corresponding resources without assuming that IDs match.
+
+## Failure handling
+
+- Use stable operation IDs where the destination API supports idempotency.
+- Do not retry non-idempotent writes blindly.
+- Clear in-memory event deduplication state after a failed delivery when retry is safe.
+- Treat a successful platform write followed by a failed local checkpoint as a reconciliation case.
+- Do not infer deletions from incomplete source snapshots.
+- Keep detailed errors and unsupported capability warnings visible to the bot owner.
+
+## Security
+
+- Keep platform tokens in environment variables or a host secret manager.
+- Never ask the migration scanner to execute project code.
+- Exclude dependency, build and VCS folders from project scans.
+- Require explicit confirmation before any future write-mode codemod or live operation.
+- Test in a dedicated destination server before enabling writes in production.
+
+See MIGRATION.md for the current API and CLI status.
