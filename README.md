@@ -174,7 +174,7 @@ This is an early subset, not full API compatibility. Cogs, prefix-command decora
 
 ### Python slash commands
 
-A limited `discord.app_commands` surface supports flat slash commands, string/number/boolean options, optional parameters, basic choices and interaction replies. Register them in `setup_hook` so Bridge creates them before the gateway connects. The same command set can be created in several explicit servers:
+A limited `discord.app_commands` surface supports flat slash commands, string/number/boolean options, optional parameters, basic choices and interaction replies. Register them in `setup_hook`; Bridge queues synchronization until Gateway READY, then creates them in every discovered server. The same command set is kept consistent as new servers join:
 
 ~~~python
 from discord import app_commands
