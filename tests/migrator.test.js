@@ -107,7 +107,7 @@ test("apply refuses unsupported migration directions without changing files", as
     const report = await analyzeProject(root, { targetPlatform: "discord" });
     await assert.rejects(
       applyDiscordToMatadorMigration(root, report),
-      /only supports Discord -> Matator/
+      /supports only Discord -> Matator/
     );
     const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
     assert.equal(manifest.dependencies["discord.js"], "^14.0.0");
