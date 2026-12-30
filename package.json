@@ -62,5 +62,13 @@
     "adapter",
     "discord-js",
     "portability"
+  ],
+  "contributors": [
+    {
+      "name": "Nachikiu"
+    },
+    {
+      "name": "Ellie"
+    }
   ]
 }
