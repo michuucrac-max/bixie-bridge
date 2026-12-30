@@ -3,11 +3,13 @@
 Only the documented compatibility subset is implemented. Install the Matador
 extra to use this facade with the Matador destination driver.
 """
+from . import app_commands
 from bixie_bridge.discord_compat import (
     BridgeCompatibilityError,
     Client,
     Color,
     Colour,
+    DiscordInteraction as Interaction,
     Embed,
     Guild,
     Intents,
@@ -20,6 +22,7 @@ from bixie_bridge.discord_compat import (
 __version__ = "0.2.0"
 
 __all__ = [
+    "app_commands",
     "BridgeCompatibilityError",
     "Client",
     "Color",
@@ -27,6 +30,7 @@ __all__ = [
     "Embed",
     "Guild",
     "Intents",
+    "Interaction",
     "Message",
     "Object",
     "TextChannel",
