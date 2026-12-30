@@ -28,9 +28,10 @@ From the existing bot's project folder:
 npx bixie-bridge inspect .
 npx bixie-bridge inspect . --json --report bridge-report.json
 npx bixie-bridge migrate --from discord --to matador .
+npx bixie-bridge migrate --from discord --to matador . --apply
 ~~~
 
-The current CLI is read-only. It does not execute the inspected project, install dependencies, rewrite files or connect to a platform. Review its report before any future migration operation.
+The default CLI mode is read-only. The opt-in `--apply` mode currently prepares Node.js Discord.js -> Matator projects: it backs up the changed source files and package.json, rewrites only supported package imports, adds the Bridge GitHub dependency and creates `.env.bridge.example` if it does not already exist. It does not execute the inspected project, install dependencies, edit `.env`, update lockfiles or connect to a platform.
 
 ## JavaScript compatibility facade
 
