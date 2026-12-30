@@ -35,6 +35,38 @@ test("analyzer identifies a Discord.js project and classifies common features", 
   }
 });
 
+test("analyzer recognises major Discord SDKs across languages without claiming runtime support", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-frameworks-"));
+  try {
+    await writeFile(path.join(root, "pyproject.toml"), [
+      "[project]",
+      "dependencies = [\"py-cord>=2.0\", \"hikari>=2.0\"]"
+    ].join("\n"));
+    await writeFile(path.join(root, "bot.py"), [
+      "import discord",
+      "import nextcord",
+      "import hikari"
+    ].join("\n"));
+    await writeFile(path.join(root, "Main.java"), "import net.dv8tion.jda.api.JDA;\n");
+    await writeFile(path.join(root, "bot.go"), 'import "github.com/bwmarrin/discordgo"\n');
+    await writeFile(path.join(root, "main.rs"), "use serenity::prelude::*;\n");
+
+    const report = await analyzeProject(root);
+    const ids = report.detected_frameworks.map(item => item.id);
+    assert.equal(report.source_platform, "discord");
+    assert.ok(ids.includes("py-cord"));
+    assert.ok(ids.includes("nextcord"));
+    assert.ok(ids.includes("hikari"));
+    assert.ok(ids.includes("JDA"));
+    assert.ok(ids.includes("DiscordGo"));
+    assert.ok(ids.includes("Serenity"));
+    assert.ok(report.detected_frameworks.every(item => item.runtime === "planned"));
+    assert.equal(report.framework_summary.preflight_only, ids.length);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("analyzer detects a Matator Python project", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "bridge-scan-py-"));
   try {
