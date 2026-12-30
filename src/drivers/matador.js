@@ -771,7 +771,7 @@ export class MatadorDriver {
           const retryable = Boolean(error?.cause) || error?.status === 429 || error?.status >= 500;
           if (!retryable || attempt >= this.commandSyncRetries) {
             this._serverCommandSyncStatus.set(key, { status: "failed", attempts: attempt + 1,
-              error: error?.message || String(error), updated_at: new Date().toISOString() });
+              error_code: error?.code ?? error?.status ?? "sync_failed", updated_at: new Date().toISOString() });
             this._log("error", "automatic_server_command_sync_failed", {
               serverId: key, attempt: attempt + 1, message: error?.message || String(error)
             });
