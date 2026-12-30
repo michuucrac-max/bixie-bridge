@@ -606,7 +606,7 @@ class Client:
         )
 
         tree = self._pending_app_command_tree or self._last_app_command_tree
-        if tree is not None and self.shard in (None, (0, self.shard[1])):
+        if tree is not None and (self.shard is None or self.shard[0] == 0):
             try:
                 await self._sync_app_commands(tree)
             except asyncio.CancelledError:
