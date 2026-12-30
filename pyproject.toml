@@ -42,4 +42,4 @@ where = ["python"]
 include = ["bixie_bridge*", "discord*"]
 
 [tool.setuptools.package-data]
-bixie_bridge = ["data/*.json"]
+bixie_bridge = ["data/*.json", "CREDITS.md"]
