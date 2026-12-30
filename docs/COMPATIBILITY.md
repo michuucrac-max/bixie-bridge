@@ -99,6 +99,8 @@ Slash-command registration requires an explicit server allow-list. The Python fa
 
 ## Dependency versions
 
+See [VERSIONS.md](VERSIONS.md) for exact dependency and CI toolchain versions.
+
 The project runtime targets Node.js 22 or newer and Python 3.11 or newer. CI checks Node 22/24/26 and Python 3.11/3.12/3.13/3.14. The optional JavaScript Gateway transport uses `ws 8.23.4`; the optional Python Matador driver is constrained to `matador-chat>=0.5.0,<0.6.0`. Source SDKs listed above are detected for migration planning, not installed as Bridge runtime dependencies.
 
 ## Existing data translators
