@@ -20,7 +20,8 @@ The current 0.2.0 source includes:
 
 - A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
-- An initial Matador REST/Gateway driver for that facade.
+- An initial Python `discord.py` / Pycord-shaped facade for Client, prefix commands, message events and simple embeds on Matador.
+- An initial Matador REST/Gateway driver for the JavaScript facade.
 - Message, simple card/embed, basic button/menu, channel, role, interaction and command-registration translations.
 - Slash-command builders and an environment-selected Matator driver, so basic bots can keep their usual Discord.js-shaped imports.
 - A callback driver contract for custom or future platform integrations.
@@ -168,7 +169,7 @@ async def ping(ctx):
 bot.run("MATADOR_BOT_TOKEN")
 ~~~
 
-The old `discord.py` / `py-cord` package must be removed before installation because both distributions own the same `discord` import namespace. Use a Matador bot token and enable Message Content in the Matador developer portal for prefix commands. `Intents` only preserves familiar source names; it does not configure Matador permissions.
+From the Bridge repository checkout, run `python -m pip uninstall -y discord.py py-cord` and then `python -m pip install ".[matador]"`. After the PyPI release, the second command can be `python -m pip install "bixie-bridge[matador]"`. The old `discord.py` / `py-cord` package must be removed because both distributions own the same `discord` import namespace. Use a Matador bot token and enable Message Content in the Matador developer portal for prefix commands. `Intents` only preserves familiar source names; it does not configure Matador permissions.
 
 This is an early subset, not full API compatibility. Slash commands, cogs, views/components, attachments, voice and many discord.py APIs remain unsupported and fail or require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
 
