@@ -50,6 +50,8 @@ def discord_message_to_matador_cards(message: Mapping[str, Any]) -> dict[str, An
         embed_footer = embed.get("footer") if isinstance(embed.get("footer"), Mapping) else {}
         if embed.get("image") or embed.get("thumbnail") or embed.get("video") or embed_author.get("icon_url") or embed_footer.get("icon_url"):
             warnings.append("discord_embed_media_not_supported_in_matador_card")
+        if embed.get("url") or embed_author.get("url") or embed_footer.get("text") or embed.get("timestamp"):
+            warnings.append("discord_embed_metadata_not_supported_in_matador_card")
         card: dict[str, Any] = {
             "title": _text(embed.get("title") or f"Discord embed {index + 1}", 256)
         }
