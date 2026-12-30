@@ -62,8 +62,8 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | API area | Current facade | Status |
 | --- | --- | --- |
 | `discord.Client` / `discord.ext.commands.Bot` | Basic lifecycle and native Matador bot connection | Partial |
-| `@bot.event` / `add_listener` | READY, message, message edit/delete, guild, channel and member events | Partial |
-| Prefix commands | `@bot.command`, aliases, `Context.send/reply`, basic string/int/float/bool arguments | Partial |
+| `@bot.event` / `@bot.listen` / `add_listener` | READY, message, message edit/delete, guild, channel and member events | Partial |
+| Prefix commands | `@bot.command`, aliases, `when_mentioned_or`, `Context.send/reply`, basic string/int/float/bool arguments | Partial |
 | Message objects | Author, channel, guild, reply, edit and delete | Partial |
 | Embeds | Title, description, colour and simple fields to Matador cards | Partial |
 | Intents | Familiar object and names only; Matador's portal permissions are configured separately | Limited |
@@ -74,19 +74,9 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 
 The Python facade imports under the familiar `discord` and `discord.ext.commands` namespaces. Remove the original `discord.py` or `py-cord` distribution before installing Bixie Bridge: those distributions also own the `discord` import package and cannot safely be installed side-by-side.
 
-Install the optional Matador driver with `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
+From a repository checkout, install the optional Matador driver with `python -m pip install ".[matador]"`. Once the PyPI release exists, use `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
 
 This facade does not register slash commands or replace the Matador command list. It handles the supported prefix-command subset from message events. Always test in a disposable Matador server first.
-
-## Python runtime surface
-
-| Python `discord.Client` / `commands.Bot` | Matador destination | Partial |
-| Python `@bot.command` prefix commands | Basic arguments, aliases and Context.send/reply | Partial |
-| Python message events | READY, MESSAGE_CREATE/UPDATE/DELETE and selected server/channel/member events | Partial |
-| Python simple embeds | Title, description, colour, fields | Partial |
-| Python slash commands / app_commands | Not implemented | Unsupported |
-| Python cogs, extensions and tasks | Not implemented | Unsupported |
-| Python views, components and modals | Not implemented | Unsupported |
 
 ## Driver safeguards
 
