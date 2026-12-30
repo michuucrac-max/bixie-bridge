@@ -1,7 +1,7 @@
 {
   "name": "bixie-bridge",
   "version": "0.1.0",
-  "description": "Embeddable bidirectional Discord and Matador compatibility library for Bixie",
+  "description": "Open-source, SDK-neutral Discord and Matador compatibility library",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -29,5 +29,21 @@
     "check": "node --check src/index.js",
     "test": "node --test"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/michuucrac-max/bixie-bridge.git"
+  },
+  "homepage": "https://github.com/michuucrac-max/bixie-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/michuucrac-max/bixie-bridge/issues"
+  },
+  "keywords": [
+    "discord",
+    "matador",
+    "bridge",
+    "adapter",
+    "protocol",
+    "bot"
+  ]
 }
