@@ -399,3 +399,70 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(BridgeCompatibilityError):
             await bot.start("token")
         self.assertEqual(natives[0].commands.created, [])
+
+
+    async def test_persistent_view_buttons_and_single_select_menus_map_to_matador(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", _native_factory=factory)
+        view = discord.ui.View(timeout=None)
+        seen = []
+
+        async def clicked(interaction, button):
+            seen.append(("button", button.custom_id))
+            await interaction.response.send_message("button clicked")
+
+        async def selected(interaction, select):
+            seen.append(("menu", select.values))
+            await interaction.response.send_message("menu selected")
+
+        view.add_item(discord.ui.Button(
+            label="Confirm",
+            style=discord.ui.ButtonStyle.primary,
+            custom_id="confirm",
+            callback=clicked,
+        ))
+        view.add_item(discord.ui.Select(
+            placeholder="Choose",
+            custom_id="choose",
+            options=[
+                discord.ui.SelectOption(label="One", value="one"),
+                discord.ui.SelectOption(label="Two", value="two"),
+            ],
+            callback=selected,
+        ))
+
+        await bot.start("token")
+        payload = bot._message_fields("Choose an option", view=view)
+        self.assertEqual(payload["buttons"], [{"id": "confirm", "label": "Confirm", "main": True}])
+        self.assertEqual(
+            payload["menus"],
+            [{
+                "id": "choose",
+                "hint": "Choose",
+                "choices": [{"label": "One", "value": "one"}, {"label": "Two", "value": "two"}],
+            }],
+        )
+        self.assertIn(("button", "confirm"), natives[0].handlers)
+        self.assertIn(("menu", "choose"), natives[0].handlers)
+
+        button_interaction = FakeMatadorInteraction()
+        await natives[0].handlers[("button", "confirm")](button_interaction)
+        menu_interaction = FakeMatadorInteraction()
+        menu_interaction.values = ["two"]
+        await natives[0].handlers[("menu", "choose")](menu_interaction)
+        self.assertEqual(seen, [("button", "confirm"), ("menu", ["two"])])
+        self.assertEqual(button_interaction.answers, [("reply", {"content": "button clicked"})])
+        self.assertEqual(menu_interaction.answers, [("reply", {"content": "menu selected"})])
+
+    def test_non_persistent_view_is_rejected_instead_of_ignoring_timeout(self):
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(label="Okay", custom_id="okay", callback=lambda *_: None))
+        bot = commands.Bot("!", _native_factory=lambda *_args, **_kwargs: None)
+        with self.assertRaises(ValueError):
+            bot._message_fields("Choose", view=view)
