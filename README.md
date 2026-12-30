@@ -18,7 +18,7 @@ Bridge should reduce porting work; it cannot make two platforms identical or pro
 
 The current 0.2.0 source includes:
 
-- A read-only migration preflight CLI.
+- A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
 - An initial Matador REST/Gateway driver for that facade.
 - Message, simple card/embed, basic button/menu, channel, role, interaction and command-registration translations.
@@ -26,7 +26,7 @@ The current 0.2.0 source includes:
 - A callback driver contract for custom or future platform integrations.
 - The original bidirectional event protocol, data translators, permission map, identity map and deduplication helpers.
 
-**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, file transfer, voice, advanced interactions, automatic source rewriting, a Matator-Python-to-Discord facade and a native Discord destination driver are still incomplete. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
+**Framework catalogue:** Bridge can identify popular source SDKs such as discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia. For all entries except the existing partial discord.js facade, recognition is currently for scanning and migration planning only; dedicated runtime adapters still need to be implemented and tested. See [Framework support](docs/FRAMEWORKS.md).\n\n**Important:** this is an early alpha, not a complete migration engine. The Matador driver has mocked-transport tests, not live end-to-end verification against a real bot account. Full discord.js coverage, file transfer, voice, advanced interactions, automatic source rewriting, a Matator-Python-to-Discord facade and a native Discord destination driver are still incomplete. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
 
 ## Installation
 
@@ -186,7 +186,7 @@ Documentation:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Migration and API compatibility](docs/MIGRATION.md)
 - [Installation and integration](docs/INTEGRATION.md)
-- [Compatibility matrix](docs/COMPATIBILITY.md)
+- [Compatibility matrix](docs/COMPATIBILITY.md)\n- [Framework support](docs/FRAMEWORKS.md)
 - [Event schema](protocol/v1/event.schema.json)
 
 ## License
