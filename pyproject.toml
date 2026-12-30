@@ -9,7 +9,7 @@ description = "Open-source bot portability and API compatibility toolkit for Dis
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-authors = [{ name = "Bixie project contributors" }]
+authors = [{ name = "Nachikiu" }, { name = "Ellie" }, { name = "Bixie project contributors" }]
 keywords = ["discord", "matador", "bridge", "bot-migration", "compatibility", "adapter"]
 classifiers = [
   "Development Status :: 3 - Alpha",
