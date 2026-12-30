@@ -113,7 +113,18 @@ export class BridgeAdapter {
       if (warnings.length) await this.onWarnings(warnings, { event, target, translation });
 
       const receipt = await this.deliver({ event, target, translation });
-      await this.recordProcessed(event.event_id, { event, target, receipt });
+      try {
+        await this.recordProcessed(event.event_id, { event, target, receipt });
+      } catch (error) {
+        return {
+          status: "delivered_uncheckpointed",
+          event_id: event.event_id,
+          target,
+          warnings,
+          receipt,
+          checkpoint_error: error instanceof Error ? error.message : String(error)
+        };
+      }
       return { status: "delivered", event_id: event.event_id, target, warnings, receipt };
     } catch (error) {
       this.deduplicator.forget(event.event_id);
