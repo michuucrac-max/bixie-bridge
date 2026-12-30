@@ -87,5 +87,120 @@ class BridgeProtocolTests(unittest.TestCase):
         self.assertEqual(reverse["payload"]["type"], 2)
 
 
+class MessageTranslatorTests(unittest.TestCase):
+    def test_discord_message_to_matador_cards(self) -> None:
+        from bixie_bridge import discord_message_to_matador_cards
+
+        result = discord_message_to_matador_cards({
+            "id": "d-message",
+            "channel_id": "d-channel",
+            "author": {"id": "d-user", "username": "Nachi"},
+            "content": "Hello from Discord",
+            "embeds": [{"title": "Notice", "description": "Welcome", "color": 0x8B5CF6}],
+        })
+        self.assertEqual(result["cards"][0]["text"], "Hello from Discord")
+        self.assertEqual(result["cards"][1]["color"], "#8B5CF6")
+
+    def test_matador_message_to_discord_payload(self) -> None:
+        from bixie_bridge import matador_message_to_discord_payload
+
+        result = matador_message_to_discord_payload({
+            "id": "m-message",
+            "channel_id": "m-channel",
+            "cards": [{"title": "Notice", "text": "Welcome", "color": "#8B5CF6"}],
+        })
+        self.assertEqual(result["payload"]["embeds"][0]["title"], "Notice")
+        self.assertEqual(result["payload"]["embeds"][0]["color"], 0x8B5CF6)
+
+
+class BridgeAdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_adapter_routes_message_to_destination_channel_and_deduplicates(self) -> None:
+        from bixie_bridge import BridgeAdapter
+
+        delivered: list[dict[str, object]] = []
+        processed: set[str] = set()
+
+        async def resolve_target(source, event):
+            return {
+                "platform": "discord",
+                "server_id": "d-server",
+                "resource_type": "channel",
+                "resource_id": "d-channel",
+            }
+
+        async def deliver(context):
+            delivered.append(context)
+            return {"id": "delivery-1"}
+
+        adapter = BridgeAdapter(
+            source_platform="matador",
+            target_platform="discord",
+            resolve_target=resolve_target,
+            translate=lambda event, target: {"payload": {"content": "hello"}, "metadata": {"warnings": []}},
+            deliver=deliver,
+            has_processed=lambda event_id, event: event_id in processed,
+            record_processed=lambda event_id, context: processed.add(event_id),
+        )
+        event = create_envelope(
+            event_type="message.created",
+            source={
+                "platform": "matador",
+                "server_id": "m-server",
+                "resource_type": "message",
+                "resource_id": "m-message",
+            },
+            payload={"text": "hello"},
+            event_id="python-adapter-event",
+        )
+
+        result = await adapter.handle(event)
+        self.assertEqual(result["status"], "delivered")
+        self.assertEqual(result["target"]["resource_type"], "channel")
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual((await adapter.handle(event))["status"], "duplicate")
+        self.assertEqual(len(delivered), 1)
+
+    async def test_adapter_releases_failed_event_for_retry(self) -> None:
+        from bixie_bridge import BridgeAdapter
+
+        attempts = 0
+
+        async def deliver(context):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("temporary delivery failure")
+            return {"id": "ok"}
+
+        adapter = BridgeAdapter(
+            source_platform="discord",
+            target_platform="matador",
+            resolve_target=lambda source, event: {
+                "platform": "matador",
+                "server_id": "m-server",
+                "resource_type": "channel",
+                "resource_id": "m-channel",
+            },
+            translate=lambda event, target: {"cards": [{"title": "hello"}]},
+            deliver=deliver,
+        )
+        event = create_envelope(
+            event_type="message.created",
+            source={
+                "platform": "discord",
+                "server_id": "d-server",
+                "resource_type": "message",
+                "resource_id": "d-message",
+            },
+            payload={"text": "hello"},
+            event_id="python-retry-event",
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "temporary delivery failure"):
+            await adapter.handle(event)
+        self.assertEqual((await adapter.handle(event))["status"], "delivered")
+        self.assertEqual(attempts, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
