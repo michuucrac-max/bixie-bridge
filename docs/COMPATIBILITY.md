@@ -27,7 +27,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Multi-SDK framework recognition | Available | 18 Discord SDKs identified for migration planning; recognition is not runtime support |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
-| Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat and environment-based selection; live end-to-end validation still required |
+| Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat, multi-server command scopes and environment-based selection; live end-to-end validation still required |
 | Callback driver contract | Available | For custom integrations and future platform drivers |
 | Python discord.py / Pycord-shaped facade | Early subset | Matador destination; Client, Bot prefix commands, READY / message events, text send/reply/edit/delete, basic embeds; not a full replacement |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
@@ -38,6 +38,8 @@ The scanner reads common source and dependency files, including package.json, Py
 | API area | Current facade | Status |
 | --- | --- | --- |
 | Client construction and login lifecycle | Explicit driver or BIXIE_BRIDGE_TARGET=matador | Partial |
+| Multi-server operation | One connection can handle multiple Matador servers; resource IDs remain server-scoped | Partial; caches are local to the current connection/shard |
+| Python sharding | Native Matador shard tuple passed through; only shard 0 syncs Bridge slash commands | Partial |
 | Client ready and basic message event dispatch | Normalized Gateway events | Partial |
 | Collection cache helpers | Collection | Partial |
 | Text message send/reply/edit/delete | REST operations | Partial |
@@ -48,10 +50,10 @@ The scanner reads common source and dependency files, including package.json, Py
 | Public interaction follow-up | Sent as a separate channel message | Partial; not tied to the original interaction |
 | Private interaction follow-up | No equivalent | Unsupported |
 | Channel cache/create/update/delete | READY cache and basic REST operations | Partial |
-| Guild cache/fetch | READY cache only | Partial |
+| Guild cache/fetch | READY cache across all servers on the connection; create/update/remove events | Partial |
 | Role create/update/delete | Explicit permission and colour conversion | Partial |
 | Member role add/remove | REST operation mapping | Partial |
-| Command registration | SlashCommandBuilder subset mapped to Matador schema | Partial; test-server scope required by default |
+| Command registration | SlashCommandBuilder subset; individual command creates in one or more explicit server scopes | Partial; non-destructive sync; global scope is opt-in |
 | File and attachment transfer | Not implemented | Unsupported |
 | Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
 | Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
@@ -68,7 +70,7 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | Message objects | Author, channel, guild, reply, edit and delete | Partial |
 | Embeds | Title, description, colour and simple fields to Matador cards | Partial |
 | Intents | Familiar object and names only; Matador's portal permissions are configured separately | Limited |
-| Flat slash commands / app_commands | `tree.command`, `tree.add_command`, basic typed options and `tree.sync(guild=...)` | Partial |
+| Flat slash commands / app_commands | `tree.command`, `tree.add_command`, typed options and `tree.sync(guild=...)` / Bridge extension `tree.sync(guilds=[...])` | Partial; configured server allow-list enforced |
 | Interaction responses | Initial reply, defer, edit original response, delete original response, public follow-up | Partial |
 | Context menus, command groups and autocomplete | Not implemented | Unsupported |
 | Cogs and prefix-command decorators | `commands.Cog`, `@commands.command`, `@Cog.listener`, add/remove/get_cog | Partial |
@@ -84,16 +86,20 @@ The Python facade imports under the familiar `discord` and `discord.ext.commands
 
 From a repository checkout, install the optional Matador driver with `python -m pip install ".[matador]"`. Once the PyPI release exists, use `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
 
-Slash-command registration requires an explicit test server. Bridge calls the Matador create-command endpoint for missing commands individually; it never calls the whole-list replacement endpoint. Existing conflicting commands are left untouched and cause sync to stop. Always test in a disposable Matador server first.
+Slash-command registration requires an explicit server allow-list. The Python facade accepts `test_servers=[...]` or the Bridge extension `tree.sync(guilds=[...])`; the JavaScript driver accepts `MATADOR_TEST_SERVER_IDS` or per-call `guildIds`. Bridge reads the current command list, validates all target scopes, then calls Matador's individual create-command endpoint only for missing commands. It never calls the whole-list replacement endpoint, deletes commands or overwrites conflicting definitions. Global creation requires explicit opt-in. Always test in disposable Matador servers first.
 
 ## Driver safeguards
 
 - The Matador driver uses a separate Matador bot token.
-- Command replacement is limited to `testServerId` by default. Global replacement needs explicit opt-in.
+- Command sync is limited to explicit test-server IDs by default and uses individual create calls. Global command creation needs explicit opt-in; replacement/deletion is not used.
 - Unsupported permission bits cause role conversion to fail instead of being silently dropped.
 - Unsupported attachment and component payloads fail visibly.
 - The Gateway driver sends periodic heartbeat pings but reports a disconnect instead of reconnecting automatically.
 - These transport tests use mocks; live account testing remains outstanding.
+
+## Dependency versions
+
+The project runtime targets Node.js 22 or newer and Python 3.11 or newer. CI checks Node 22/24/26 and Python 3.11/3.12/3.13/3.14. The optional JavaScript Gateway transport uses `ws 8.23.4`; the optional Python Matador driver is constrained to `matador-chat>=0.5.0,<0.6.0`. Source SDKs listed above are detected for migration planning, not installed as Bridge runtime dependencies.
 
 ## Existing data translators
 
