@@ -4,6 +4,8 @@ export {
 } from "./core/envelope.js";
 
 export { EventDeduplicator } from "./core/deduplicator.js";
+export { KeyedTaskQueue } from "./core/task-queue.js";
+export { createDiagnosticReport, diagnoseProject, formatDiagnosticReport } from "./core/diagnostics.js";
 export { BridgeAdapter } from "./adapters/router.js";
 export { IdentityMap } from "./core/identity-map.js";
 export { CallbackDriver, BridgeDriverError } from "./compat/driver.js";
@@ -16,7 +18,9 @@ export * as DiscordCompat from "./compat/discord.js";
 export {
   getPermissionMappings,
   translateDiscordPermissions,
-  translateMatadorPermissions
+  translateMatadorPermissions,
+  inspectPermissions,
+  evaluatePermissions
 } from "./translators/permissions.js";
 
 export {
@@ -50,6 +54,7 @@ export {
 
 export * as DiscordAdapter from "./adapters/discord.js";
 export * as MatadorAdapter from "./adapters/matador.js";
+export { serverLifecycleEvent, memberLifecycleEvent, reactionLifecycleEvent } from "./adapters/lifecycle.js";
 
 export * from "./compat/discord.js";
 
