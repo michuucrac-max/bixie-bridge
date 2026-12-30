@@ -1,6 +1,6 @@
 # Compatibility matrix
 
-This matrix describes the first translation layer. A mapping does not imply that a live API adapter is already connected.
+This matrix describes the first translation layer. A mapping does not imply that the host repository has already wired its live platform event handlers.
 
 ## Roles
 
@@ -27,7 +27,7 @@ This matrix describes the first translation layer. A mapping does not imply that
 | 16 — media | `forum` | Downgraded to forum; media-specific settings are not preserved |
 | Other | — | Unsupported |
 
-Channel create payloads currently contain the channel name and kind. Parent/category IDs and positions are metadata until the adapter resolves linked destination IDs and invokes the platform's reorder operation. Topics, slow mode, per-channel limits and platform-specific settings are not silently fabricated.
+Channel create payloads currently contain the channel name and kind. Parent/category IDs and positions are metadata until the host adapter resolves linked destination IDs and invokes the platform's reorder operation. Topics, slow mode, per-channel limits and platform-specific settings are not silently fabricated.
 
 ## Messages and cards
 
@@ -46,7 +46,9 @@ Channel create payloads currently contain the channel name and kind. Parent/cate
 
 ## Permissions
 
-The current table mirrors the explicit translation already used by Bixie Matator's Discord importer. It is intentionally conservative. New permissions must be added only after the Matador SDK/API documentation and test-server behaviour confirm an equivalent.
+The current table mirrors the explicit mapping used by Bixie Matator's Discord structure importer. It is intentionally conservative. New permissions must be added only after the Matador SDK/API documentation and test-server behaviour confirm an equivalent.
+
+See the single packaged permission source: [permissions.v1.json](../python/bixie_bridge/data/permissions.v1.json).
 
 | Capability | Discord bit | Matador bit |
 | --- | ---: | ---: |

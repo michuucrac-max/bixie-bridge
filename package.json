@@ -1,14 +1,25 @@
 {
   "name": "bixie-bridge",
   "version": "0.1.0",
-  "description": "Bidirectional Discord and Matador compatibility primitives for Bixie",
+  "description": "Embeddable bidirectional Discord and Matador compatibility library for Bixie",
   "type": "module",
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
     "./protocol": "./src/core/envelope.js",
-    "./permissions": "./src/translators/permissions.js"
+    "./permissions": "./src/translators/permissions.js",
+    "./roles": "./src/translators/roles.js",
+    "./channels": "./src/translators/channels.js",
+    "./messages": "./src/translators/messages.js"
   },
+  "files": [
+    "src/",
+    "protocol/",
+    "python/bixie_bridge/data/",
+    "README.md",
+    "LICENSE",
+    "docs/"
+  ],
   "engines": { "node": ">=22" },
   "scripts": {
     "check": "node --check src/index.js",

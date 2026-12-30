@@ -1,29 +1,20 @@
-"""Permission bitfield conversion using the shared protocol JSON map."""
+"""Permission bitfield conversion using the packaged shared JSON map."""
 
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
+from importlib.resources import files
 from typing import Any
 
 
-def _mapping_path() -> Path:
-    configured = os.environ.get("BIXIE_BRIDGE_PERMISSION_MAP", "").strip()
-    if configured:
-        return Path(configured).expanduser()
-    root = Path(__file__).resolve().parents[2]
-    return root / "protocol" / "v1" / "permissions.json"
-
-
 def _load_mappings() -> list[dict[str, Any]]:
-    path = _mapping_path()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
-        raise RuntimeError(
-            "Could not load the canonical Bixie Bridge permission map at " + str(path)
-        ) from error
+        raw = files("bixie_bridge").joinpath("data", "permissions.v1.json").read_text(
+            encoding="utf-8"
+        )
+        data = json.loads(raw)
+    except (OSError, UnicodeError, json.JSONDecodeError, ModuleNotFoundError) as error:
+        raise RuntimeError("Could not load the packaged Bixie Bridge permission map.") from error
     mappings = data.get("discordToMatador")
     if data.get("version") != 1 or not isinstance(mappings, list):
         raise RuntimeError("The Bixie Bridge permission map has an unsupported format.")

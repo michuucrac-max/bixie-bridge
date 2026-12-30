@@ -1,4 +1,4 @@
-import permissionData from "../../protocol/v1/permissions.json" with { type: "json" };
+import permissionData from "../../python/bixie_bridge/data/permissions.v1.json" with { type: "json" };
 
 function parseMask(value, fieldName) {
   if (typeof value === "bigint") {
@@ -11,7 +11,7 @@ function parseMask(value, fieldName) {
     }
     return BigInt(value);
   }
-  if (typeof value === "string" && /^(0|[1-9]\d*)$/.test(value.trim())) {
+  if (typeof value === "string" && /^(0|[1-9]\\d*)$/.test(value.trim())) {
     return BigInt(value.trim());
   }
   throw new TypeError(fieldName + " must be a non-negative decimal bitfield.");
