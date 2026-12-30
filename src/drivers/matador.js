@@ -230,8 +230,14 @@ export class MatadorDriver {
     connectionTimeout = 15000,
     heartbeatMs = 30000,
     maxRetries = 2,
+    reconnect = true,
+    reconnectBaseDelayMs = 1000,
+    reconnectMaxDelayMs = 30000,
+    reconnectMaxAttempts = Number.POSITIVE_INFINITY,
     fetchImpl = globalThis.fetch,
     WebSocketImpl = null,
+    logger = console,
+    onLog = null,
     onWarning = () => {}
   } = {}) {
     if (typeof fetchImpl !== "function") throw new TypeError("MatadorDriver requires a Fetch-compatible fetch implementation.");
@@ -257,6 +263,21 @@ export class MatadorDriver {
     this.fetchImpl = fetchImpl;
     this.WebSocketImpl = WebSocketImpl;
     this.onWarning = typeof onWarning === "function" ? onWarning : () => {};
+    this.logger = logger && typeof logger === "object" ? logger : console;
+    this.onLog = typeof onLog === "function" ? onLog : null;
+    this.reconnectEnabled = Boolean(reconnect);
+    this.reconnectBaseDelayMs = Math.max(100, Number(reconnectBaseDelayMs) || 1000);
+    this.reconnectMaxDelayMs = Math.max(this.reconnectBaseDelayMs, Number(reconnectMaxDelayMs) || 30000);
+    this.reconnectMaxAttempts = Number.isFinite(Number(reconnectMaxAttempts))
+      ? Math.max(0, Math.floor(Number(reconnectMaxAttempts)))
+      : Number.POSITIVE_INFINITY;
+    this._reconnectAttempts = 0;
+    this._reconnectPromise = null;
+    this._reconnectTimer = null;
+    this._reconnectDelayResolve = null;
+    this._intentionalDisconnect = false;
+    this._everReady = false;
+    this._sourceCommandDefinitions = null;
     this.connected = false;
     this.appId = null;
     this.token = null;
@@ -271,8 +292,27 @@ export class MatadorDriver {
     return SUPPORTED_OPERATIONS.has(String(operation));
   }
 
+  _log(level, event, details = {}) {
+    const entry = {
+      at: new Date().toISOString(),
+      platform: "matador",
+      component: "BixieBridge",
+      level,
+      event,
+      ...details
+    };
+    try { this.onLog?.(entry); } catch {}
+    const sink = this.logger?.[level] || this.logger?.log;
+    if (typeof sink === "function") {
+      try { sink.call(this.logger, "[Bixie Bridge] " + event, details); } catch {}
+    }
+    try { this.emit?.("log", entry); } catch {}
+    return entry;
+  }
+
   _warn(code, details = {}) {
     try { this.onWarning({ platform: "matador", code, ...details }); } catch {}
+    this._log("warn", code, details);
   }
 
   async _apiRequest(method, route, { query = null, body = undefined, operation = route } = {}) {
@@ -290,7 +330,22 @@ export class MatadorDriver {
     }
 
     for (let attempt = 0; ; attempt += 1) {
-      const response = await this.fetchImpl(url, init);
+      let response;
+      try {
+        response = await this.fetchImpl(url, init);
+      } catch (cause) {
+        if (method === "GET" && attempt < this.maxRetries) {
+          const delay = Math.min(250 * (2 ** attempt), 4000);
+          this._log("warn", "http_get_retry", { method, route, attempt: attempt + 1, delayMs: delay });
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        this._log("error", "http_network_failure", { method, route, operation, message: cause?.message || String(cause) });
+        throw new BridgeDriverError(
+          "Matador API request failed for " + method + " " + route + ": " + (cause?.message || String(cause)),
+          { operation, cause }
+        );
+      }
       const raw = typeof response.text === "function" ? await response.text() : "";
       let data = null;
       if (raw) {
@@ -301,11 +356,16 @@ export class MatadorDriver {
         const seconds = Number(retryHeader);
         const delay = Number.isFinite(seconds) ? Math.max(0, seconds) : 1;
         if (delay <= 30) {
+          this._log("warn", "http_rate_limited", { method, route, attempt: attempt + 1, delayMs: delay * 1000 });
           await new Promise(resolve => setTimeout(resolve, delay * 1000));
           continue;
         }
       }
       if (!response.ok) {
+        this._log("error", "http_request_failed", {
+          method, route, operation, status: response.status,
+          code: data?.code ?? null, message: data?.message ?? null
+        });
         const error = new BridgeDriverError(
           "Matador API rejected " + method + " " + route + ": HTTP " + response.status +
             (data?.code ? " (" + data.code + ")" : "") +
@@ -379,13 +439,34 @@ export class MatadorDriver {
       guilds: this.readyData?.servers ?? [],
       channels: [...this.channels.values()]
     };
+    this._intentionalDisconnect = false;
+    this._everReady = false;
+    this._reconnectAttempts = 0;
+    this.servers.clear();
+    this.channels.clear();
     this.token = String(token || "").trim();
     if (!this.token) throw new TypeError("A Matador bot token is required.");
     if (typeof emit !== "function") throw new TypeError("MatadorDriver requires an event callback.");
     this.emit = emit;
 
-    const bot = await this._apiRequest("GET", "/bot", { operation: "connect" });
-    this.appId = bot?.id ? String(bot.id) : null;
+    try {
+      const bot = await this._apiRequest("GET", "/bot", { operation: "connect" });
+      this.appId = bot?.id ? String(bot.id) : null;
+      const ready = await this._openGateway({ reconnecting: false });
+      this._log("info", "gateway_connected", { appId: this.appId, serverCount: this.servers.size });
+      return ready;
+    } catch (error) {
+      this.connected = false;
+      this._stopHeartbeat();
+      this.token = null;
+      this.emit = null;
+      this._intentionalDisconnect = true;
+      this._log("error", "gateway_initial_connection_failed", { message: error?.message || String(error) });
+      throw error;
+    }
+  }
+
+  async _openGateway({ reconnecting = false } = {}) {
     const WebSocket = await this._loadWebSocket();
     const socket = new WebSocket(this.gatewayUrl, {
       headers: { Authorization: "Bot " + this.token },
@@ -403,8 +484,6 @@ export class MatadorDriver {
         if (error) {
           this.connected = false;
           this._stopHeartbeat();
-          this.token = null;
-          this.emit = null;
           try { socket.close(); } catch {}
           reject(error);
         } else {
@@ -413,10 +492,15 @@ export class MatadorDriver {
         }
       };
       const timer = setTimeout(() => {
-        finish(new BridgeDriverError("Timed out waiting for Matador READY event.", { operation: "connect" }));
+        finish(new BridgeDriverError("Timed out waiting for Matador READY event.", {
+          operation: reconnecting ? "reconnect" : "connect"
+        }));
       }, this.connectionTimeout);
 
-      socket.on("open", () => this._startHeartbeat(socket));
+      socket.on("open", () => {
+        this._startHeartbeat(socket);
+        this._log("info", "gateway_socket_open", { reconnecting });
+      });
 
       socket.on("message", raw => {
         let frame;
@@ -435,29 +519,51 @@ export class MatadorDriver {
           this.readyData = data;
           this._cacheReady(data);
           const normalized = { ...data, user: data.me ?? null };
-          // Mark the driver usable before emitting READY so handlers can register
-          // commands or respond to events immediately.
           this.connected = true;
-          try { this.emit("ready", normalized); } catch (error) { this._warn("event_handler_failed", { event: "ready", message: error.message }); }
+          const firstReady = !this._everReady;
+          this._everReady = true;
+          try {
+            this.emit(reconnecting || !firstReady ? "reconnected" : "ready", normalized);
+          } catch (error) {
+            this._warn("event_handler_failed", {
+              event: reconnecting || !firstReady ? "reconnected" : "ready",
+              message: error.message
+            });
+          }
+          this._log(reconnecting ? "info" : "info", reconnecting ? "gateway_reconnected" : "gateway_ready", {
+            serverCount: this.servers.size,
+            channelCount: this.channels.size
+          });
           finish(null, {
             ready: true,
             user: data.me ?? null,
             guilds: data.servers ?? [],
             channels: [...this.channels.values()]
           });
+          if (reconnecting && this._sourceCommandDefinitions?.length) {
+            queueMicrotask(() => {
+              this.request("commands.sync", { commands: this._sourceCommandDefinitions })
+                .catch(error => this._log("error", "command_resync_failed_after_reconnect", {
+                  message: error?.message || String(error)
+                }));
+            });
+          }
           return;
         }
+
         const mapped = EVENT_NAMES[frame.t];
         if (!mapped) {
           this._warn("unmapped_gateway_event", { event: frame.t });
           return;
         }
+
         if (frame.t === "CHANNEL_CREATE" && data.id !== undefined) {
           this.channels.set(String(data.id), data);
         }
         if (frame.t === "CHANNEL_DELETE" && data.id !== undefined) {
           this.channels.delete(String(data.id));
         }
+
         if ((frame.t === "SERVER_CREATE" || frame.t === "SERVER_UPDATE") && data.id !== undefined) {
           const serverId = String(data.id);
           const previous = this.servers.get(serverId);
@@ -476,7 +582,14 @@ export class MatadorDriver {
             }
           }
           this.servers.set(serverId, data);
+          if (frame.t === "SERVER_CREATE") {
+            this._log("info", "server_discovered", {
+              serverId, serverName: data.name ?? null, serverCount: this.servers.size
+            });
+            this._syncCommandsForServer(serverId);
+          }
         }
+
         if (frame.t === "SERVER_DELETE" && data.id !== undefined) {
           const serverId = String(data.id);
           const previous = this.servers.get(serverId);
@@ -488,7 +601,9 @@ export class MatadorDriver {
             ) this.channels.delete(channelId);
           }
           this.servers.delete(serverId);
+          this._log("info", "server_removed", { serverId, serverCount: this.servers.size });
         }
+
         if (frame.t === "INTERACTION") {
           const interaction = {
             ...data,
@@ -511,11 +626,14 @@ export class MatadorDriver {
       });
 
       socket.on("error", error => {
-        if (!settled) finish(new BridgeDriverError("Could not connect to the Matador Gateway.", {
-          operation: "connect",
-          cause: error
-        }));
-        else this._warn("gateway_error", { message: error?.message || String(error) });
+        if (!settled) {
+          finish(new BridgeDriverError("Could not connect to the Matador Gateway.", {
+            operation: reconnecting ? "reconnect" : "connect",
+            cause: error
+          }));
+        } else {
+          this._warn("gateway_error", { message: error?.message || String(error) });
+        }
       });
 
       socket.on("close", (code, reason) => {
@@ -523,20 +641,105 @@ export class MatadorDriver {
         this._stopHeartbeat();
         if (!settled) {
           finish(new BridgeDriverError("Matador Gateway closed before READY (code " + code + ").", {
-            operation: "connect"
+            operation: reconnecting ? "reconnect" : "connect"
           }));
-        } else {
-          this._warn("gateway_disconnected", {
-            code,
-            reason: Buffer.isBuffer(reason) ? reason.toString("utf8") : String(reason || "")
-          });
-          try { this.emit?.("disconnect", code); } catch {}
+          return;
         }
+        const details = {
+          code,
+          reason: Buffer.isBuffer(reason) ? reason.toString("utf8") : String(reason || "")
+        };
+        this._log("warn", "gateway_disconnected", details);
+        try { this.emit?.("disconnect", details); } catch {}
+        if (!this._intentionalDisconnect && this._everReady) this._scheduleReconnect();
       });
     });
   }
 
+  _syncCommandsForServer(serverId) {
+    if (!this._sourceCommandDefinitions?.length || !this.connected) return;
+    this.request("commands.sync", {
+      commands: this._sourceCommandDefinitions,
+      serverIds: [String(serverId)]
+    }).then(result => {
+      this._log("info", "server_commands_synchronized", {
+        serverId: String(serverId),
+        created: result?.created?.length ?? 0,
+        unchanged: result?.unchanged ?? 0
+      });
+    }).catch(error => {
+      this._log("error", "automatic_server_command_sync_failed", {
+        serverId: String(serverId),
+        message: error?.message || String(error)
+      });
+    });
+  }
+
+  _waitForReconnectDelay(delayMs) {
+    return new Promise(resolve => {
+      const finish = () => {
+        this._reconnectTimer = null;
+        this._reconnectDelayResolve = null;
+        resolve();
+      };
+      this._reconnectDelayResolve = finish;
+      this._reconnectTimer = setTimeout(finish, delayMs);
+      this._reconnectTimer.unref?.();
+    });
+  }
+
+  _scheduleReconnect() {
+    if (
+      !this.reconnectEnabled ||
+      this._intentionalDisconnect ||
+      !this.token ||
+      this._reconnectPromise
+    ) return this._reconnectPromise;
+
+    this._reconnectPromise = (async () => {
+      let attempt = 0;
+      while (
+        !this._intentionalDisconnect &&
+        this.token &&
+        attempt < this.reconnectMaxAttempts
+      ) {
+        const delayMs = Math.min(
+          this.reconnectBaseDelayMs * (2 ** attempt),
+          this.reconnectMaxDelayMs
+        );
+        attempt += 1;
+        this._reconnectAttempts = attempt;
+        this._log("warn", "gateway_reconnect_scheduled", { attempt, delayMs });
+        try { this.emit?.("reconnecting", { attempt, delayMs }); } catch {}
+        await this._waitForReconnectDelay(delayMs);
+        if (this._intentionalDisconnect || !this.token) break;
+        try {
+          await this._openGateway({ reconnecting: true });
+          this._reconnectAttempts = 0;
+          return;
+        } catch (error) {
+          this._log("error", "gateway_reconnect_attempt_failed", {
+            attempt,
+            message: error?.message || String(error)
+          });
+        }
+      }
+      if (!this._intentionalDisconnect && this.token) {
+        this._log("error", "gateway_reconnect_exhausted", { attempts: attempt });
+      }
+    })().finally(() => {
+      this._reconnectPromise = null;
+    });
+    return this._reconnectPromise;
+  }
+
   async disconnect() {
+    this._intentionalDisconnect = true;
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+      this._reconnectDelayResolve?.();
+    }
     this.connected = false;
     this._stopHeartbeat();
     const socket = this.socket;
@@ -545,6 +748,7 @@ export class MatadorDriver {
     if (socket && socket.readyState !== 3) {
       try { socket.close(1000, "Bixie Bridge disconnect"); } catch {}
     }
+    this._log("info", "gateway_disconnected_intentionally");
   }
 
   _messageBody(payload, options = {}) {
