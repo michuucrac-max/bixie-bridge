@@ -90,6 +90,12 @@ An optional disconnect() closes its native connection and subscriptions.
 
 The driver is the only layer that should know the concrete SDK method names or destination API shape.
 
+## Multi-server and sharding
+
+A destination bot process may receive events for more than one server. Server and channel identifiers remain explicit in event payloads and API operations; command definitions are applied to separately selected server scopes. The runtime must not use one server's cached resources or command registry as a substitute for another server's data.
+
+For large Matador deployments, the Python adapter forwards the native SDK shard tuple. Each shard has its own Gateway connection and cache. Bridge application-command synchronization is restricted to shard 0 so the same command definitions are not posted repeatedly by every process. Sharding changes which servers a process can see; it does not combine caches across processes.
+
 ## Data and ownership boundaries
 
 - The original bot retains its application logic and business data.
