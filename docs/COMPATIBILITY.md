@@ -70,7 +70,7 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | Message objects | Author, channel, guild, reply, edit and delete | Partial |
 | Embeds | Title, description, colour and simple fields to Matador cards | Partial |
 | Intents | Familiar object and names only; Matador's portal permissions are configured separately | Limited |
-| Flat slash commands / app_commands | `tree.command`, `tree.add_command`, typed options and `tree.sync(guild=...)` / Bridge extension `tree.sync(guilds=[...])` | Partial; configured server allow-list enforced |
+| Flat slash commands / app_commands | `tree.command`, `tree.add_command`, typed options and `tree.sync()` for all discovered servers; optional `guild` / `guilds` scoping | Partial; optional allow-list |
 | Interaction responses | Initial reply, defer, edit original response, delete original response, public follow-up | Partial |
 | Context menus, command groups and autocomplete | Not implemented | Unsupported |
 | Cogs and prefix-command decorators | `commands.Cog`, `@commands.command`, `@Cog.listener`, add/remove/get_cog | Partial |
@@ -91,7 +91,7 @@ Normal operation requires no server IDs. After Gateway READY, the JavaScript dri
 ## Driver safeguards
 
 - The Matador driver uses a separate Matador bot token.
-- Command sync is limited to explicit test-server IDs by default and uses individual create calls. Global command creation needs explicit opt-in; replacement/deletion is not used.
+- Command sync targets every Gateway-discovered server by default and uses individual create calls. An explicit test-server allow-list is optional for development. Global command creation needs explicit opt-in; replacement/deletion is not used.
 - Unsupported permission bits cause role conversion to fail instead of being silently dropped.
 - Unsupported attachment and component payloads fail visibly.
 - The JavaScript Gateway driver sends periodic heartbeats, retries transient startup failures and reconnects after an established connection drops with capped exponential backoff. Its logs and lifecycle events expose disconnect/reconnect attempts.
