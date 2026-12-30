@@ -94,6 +94,14 @@ The driver currently supports the operations listed in [COMPATIBILITY.md](COMPAT
 - Platform-specific features such as voice, files, webhooks, advanced components and scheduled events require dedicated implementations.
 - Database access, business logic and platform command registries remain application concerns. Bridge must not merge or overwrite them.
 
+## Recognised source SDKs
+
+The scanner recognises discord.js, Eris, Discordeno, discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py, JDA, Discord4J, Discord.Net, DSharpPlus, DiscordGo, Serenity, Twilight, DiscordPHP and Discordia.
+
+Only the existing discord.js subset has a JavaScript compatibility facade today. The other SDKs appear in the preflight report so owners can understand what Bridge detected, but they are not yet executable through Bridge. In particular, the shared Python import name used by discord.py and Pycord cannot identify the distribution on its own; declare the dependency in pyproject.toml or requirements.txt.
+
+See [FRAMEWORKS.md](FRAMEWORKS.md) for the staged adapter plan.
+
 ## Migration roadmap
 
 1. Expand the Discord.js-compatible runtime and its tested API surface.
