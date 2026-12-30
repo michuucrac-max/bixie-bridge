@@ -39,7 +39,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | --- | --- | --- |
 | Client construction and login lifecycle | Explicit driver or BIXIE_BRIDGE_TARGET=matador | Partial |
 | Multi-server operation | One connection discovers every server in Gateway READY and tracks SERVER_CREATE/UPDATE/DELETE | Partial; caches are local to the current connection/shard |
-| Python sharding | Native Matador shard tuple passed through; each shard discovers its own servers and only shard 0 syncs commands | Partial |
+| Python sharding | Native Matador shard tuple passed through; each shard discovers its own servers and registers local command handlers; only shard 0 writes command definitions | Partial |
 | Client ready and basic message event dispatch | Normalized Gateway events | Partial |
 | Collection cache helpers | Collection | Partial |
 | Text message send/reply/edit/delete | REST operations | Partial |
