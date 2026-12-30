@@ -20,7 +20,7 @@ The current 0.2.0 source includes:
 
 - A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
-- An initial Python `discord.py` / Pycord-shaped facade for Client, prefix commands, message events and simple embeds on Matador.
+- An initial Python `discord.py` / Pycord-shaped facade for Client, prefix commands, message events, simple embeds and flat slash commands on Matador.
 - An initial Matador REST/Gateway driver for the JavaScript facade.
 - Message, simple card/embed, basic button/menu, channel, role, interaction and command-registration translations.
 - Slash-command builders and an environment-selected Matator driver, so basic bots can keep their usual Discord.js-shaped imports.
@@ -171,7 +171,28 @@ bot.run("MATADOR_BOT_TOKEN")
 
 From the Bridge repository checkout, run `python -m pip uninstall -y discord.py py-cord` and then `python -m pip install ".[matador]"`. After the PyPI release, the second command can be `python -m pip install "bixie-bridge[matador]"`. The old `discord.py` / `py-cord` package must be removed because both distributions own the same `discord` import namespace. Use a Matador bot token and enable Message Content in the Matador developer portal for prefix commands. `Intents` only preserves familiar source names; it does not configure Matador permissions.
 
-This is an early subset, not full API compatibility. Slash commands, cogs, views/components, attachments, voice and many discord.py APIs remain unsupported and fail or require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
+This is an early subset, not full API compatibility. Cogs, views/components, context menus, command groups, attachments, voice and many discord.py APIs remain unsupported and fail or require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
+
+### Python slash commands
+
+A limited `discord.app_commands` surface supports flat slash commands, string/number/boolean options, optional parameters, basic choices and interaction replies. Register them in `setup_hook` so Bridge creates them before the gateway connects:
+
+~~~python
+from discord import app_commands
+
+class MyBot(commands.Bot):
+    async def setup_hook(self):
+        await self.tree.sync(guild=discord.Object(id=TEST_SERVER_ID))
+
+@bot.tree.command(name="hello", description="Say hello")
+@app_commands.describe(name="Who to greet")
+async def hello(interaction: discord.Interaction, name: str):
+    await interaction.response.send_message(f"Hello, {name}!")
+~~~
+
+For safety, slash-command sync requires an explicit `test_server` or `MATADOR_TEST_SERVER_ID`. Bridge creates missing commands one at a time. It does not call Matador's whole-list replacement endpoint, delete existing commands or overwrite a conflicting command. A conflict stops sync and must be resolved manually. Syncing after the connection starts is not supported yet.
+
+See [discordpy-app-commands.py](examples/discordpy-app-commands.py).
 
 ## Existing event translation layer
 
