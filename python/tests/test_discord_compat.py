@@ -143,6 +143,29 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         await bot.start("token")
         self.assertEqual(called, ["message", "ping", "message"])
 
+    async def test_mention_prefix_resolver_and_listen_decorator(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot(
+            command_prefix=commands.when_mentioned_or("!"),
+            _native_factory=factory,
+        )
+        observed = []
+
+        @bot.listen()
+        async def on_ready():
+            observed.append("listener-ready")
+
+        await bot.start("token")
+        self.assertEqual(observed, ["listener-ready"])
+        prefixes = commands.when_mentioned_or("!")(bot, None)
+        self.assertEqual(prefixes, ("<@bot> ", "<@!bot> ", "!"))
+
     def test_unmapped_message_features_fail_visibly(self):
         bot = commands.Bot("!", _native_factory=lambda *_args, **_kwargs: None)
         with self.assertRaises(BridgeCompatibilityError):
