@@ -216,6 +216,24 @@ async def setup(bot):
 
 Load and unload extensions with `await bot.load_extension("my_extension")` and `await bot.unload_extension("my_extension")`. Cogs register their own commands/listeners and remove them when unloaded. Advanced discord.py extension features and task loops are not included yet.
 
+### Persistent views, buttons and menus
+
+The initial `discord.ui` layer maps persistent buttons and single-select menus to Matador components:
+
+~~~python
+class ConfirmView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Confirm", custom_id="bridge:confirm")
+    async def confirm(self, interaction, button):
+        await interaction.response.send_message("Confirmed.")
+~~~
+
+Views must use `timeout=None` and explicit `custom_id` values. Re-register persistent callbacks in `setup_hook` with `bot.add_view(view)` after each restart. Matador has no verified Discord-style timeout lifecycle, disabled-component state or multi-select behavior. Button color/style is reduced to Matador's primary/non-primary flag.
+
+See [discordpy-ui-view.py](examples/discordpy-ui-view.py).
+
 ## Existing event translation layer
 
 The original SDK-neutral event layer remains available for applications that need to translate events between independently running platform clients.
