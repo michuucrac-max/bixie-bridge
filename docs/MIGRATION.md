@@ -99,8 +99,8 @@ The driver currently supports the operations listed in [COMPATIBILITY.md](COMPAT
 For the initial Matador destination runtime, install Bridge with the optional Matador dependency after removing the original `discord.py` or `py-cord` package (both provide the same top-level `discord` import namespace):
 
 ~~~bash
-python -m pip uninstall discord.py py-cord
-python -m pip install "bixie-bridge[matador]"
+python -m pip uninstall -y discord.py py-cord
+python -m pip install ".[matador]"  # from the Bixie Bridge repository root
 ~~~
 
 A minimal bot keeps its familiar import and command/event pattern:
