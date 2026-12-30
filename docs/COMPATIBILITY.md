@@ -8,7 +8,7 @@ This document separates the existing data translators from the newer bot portabi
 | --- | --- | --- |
 | Project inspection CLI | Available | Read-only scan of supported source files and dependency manifests |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
-| JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, simple builders |
+| JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions and simple builders |
 | Callback driver contract | Available | Connect, disconnect and operation callbacks; no production Matador driver yet |
 | Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
 | Production Discord destination driver | Not implemented | Requires native SDK integration and end-to-end testing |
@@ -27,7 +27,9 @@ This document separates the existing data translators from the newer bot portabi
 | Guild fetch and basic channel/role creation | Basic wrappers and driver operation contract | Partial |
 | Simple embeds | Title, description, colour, URL, timestamp, author, footer, image, thumbnail and fields | Partial |
 | Buttons and action rows | Basic JSON builders only | Review required; destination support is not implemented |
-| Slash command registration and interaction lifecycle | Not implemented in the facade | Not supported yet |
+| Interaction events and responses | Basic option getters, reply/defer/edit/follow-up methods | Partial; semantics depend on the destination driver |
+| Application command manager | Basic set/fetch dispatch surface | Partial; native command schemas and registration are driver-specific |
+| Slash command builders and full interaction lifecycle | Not implemented | Not supported yet |
 | Voice, audio and stage sessions | Not implemented | Unsupported |
 | Webhooks | Not implemented | Unsupported |
 | Full permissions and overwrite semantics | Translator exists, runtime integration incomplete | Review required |
@@ -114,6 +116,6 @@ Both language runtimes retain an SDK-neutral BridgeAdapter that validates envelo
 - moderation actions;
 - webhooks and scheduled events;
 - binary attachment, sticker and media transfer;
-- platform-specific command registration and interaction lifecycles.
+- fully equivalent command registration and advanced interaction components.
 
 Every capability needs a real destination driver implementation and end-to-end tests before it can be described as supported.
