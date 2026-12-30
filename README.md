@@ -1,129 +1,163 @@
 # Bixie Bridge
 
-**Bixie Bridge is open-source, independent community software. It is not affiliated with, sponsored by, endorsed by, or supported by Discord or Matador.** Their names are used only to identify the platforms supported by this compatibility library.
+**Bixie Bridge is open-source, independent community software. It is not affiliated with, sponsored by, endorsed by, or supported by Discord or Matador.** Their names are used only to identify the platforms supported by this toolkit.
 
-Bixie Bridge is an SDK-neutral compatibility library for translating supported data between Discord and Matador. It provides a shared event protocol, bidirectional converters, identity mapping helpers and host adapters for JavaScript and Python.
+Bixie Bridge is being built to solve a different problem from bot-to-bot synchronisation: **move a bot from one platform to another while keeping as much of its original application code as possible.**
 
-- **Source:** public GitHub repository, MIT license.
-- **JavaScript:** Node.js 22 or newer.
-- **Python:** Python 3.11 or newer.
-- **Runtime dependencies:** none for the translation library itself.
-- **Current version:** 0.1.0.
+The intended workflow is:
+
+1. Point Bridge at an existing bot project.
+2. Let the scanner identify its SDK, API usage and platform-specific features.
+3. Choose a destination platform.
+4. Use a source-compatible API facade and destination driver to run the bot on that platform.
+5. Review features that cannot be translated safely.
+
+Bridge should reduce porting work; it cannot make two platforms identical or promise that every bot will run without changes.
+
+## Current development milestone
+
+The current 0.2.0 source introduces the foundation for that direction:
+
+- A read-only migration preflight CLI.
+- A JavaScript compatibility facade for an initial subset of the discord.js API.
+- A callback-based driver contract for platform-specific SDK/API implementations.
+- Basic compatibility wrappers for a client, messages, channels, guilds, collections and embed/button/action-row builders.
+- The existing bidirectional event protocol, data translators, permission map, identity map and deduplication helpers.
+
+**Important:** the compatibility runtime is an early foundation, not a complete migration engine. A production Matador driver, full discord.js coverage and the reverse Matador-Python-to-Discord runtime are not implemented yet. The scanner does not rewrite source files. A report is not proof that a bot can run on the destination.
 
 ## Installation
 
-After the package is published to the registries:
+The first public npm and PyPI registry releases have not been published yet.
+
+For local development from a checkout:
 
 **Node.js**
-```bash
-npm install bixie-bridge
-```
-
-**Python**
-```bash
-python -m pip install bixie-bridge
-```
-
-The first public registry release has not been published yet. To work from a local checkout during development:
-
-**Node.js**
-```bash
+~~~bash
 npm install ./path/to/bixie-bridge
-```
+~~~
 
 **Python**
-```bash
+~~~bash
 python -m pip install ./path/to/bixie-bridge
-```
+~~~
 
-Do not add the Bridge source files directly to Bixie or Matator. Install the package and connect it through the host adapter.
+Requirements: Node.js 22+ and Python 3.11+.
 
-## What is included?
+## Inspect a bot before migrating
+
+Use the CLI from the bot project directory:
+
+~~~bash
+npx bixie-bridge inspect .
+npx bixie-bridge inspect . --json --report bridge-report.json
+~~~
+
+Run a directional preflight:
+
+~~~bash
+npx bixie-bridge migrate --from discord --to matador .
+npx bixie-bridge migrate --from matador --to discord .
+~~~
+
+The current migrate command is deliberately read-only. It scans source files and dependency manifests, then classifies detected features as partial, review-required or unsupported. It does not install packages, edit manifests, rewrite files or execute the bot.
+
+See [Migration and API compatibility](docs/MIGRATION.md) for the current contract and limitations.
+
+## JavaScript compatibility facade
+
+The first facade is exposed through the bixie-bridge/discord entry point. It provides familiar names for a limited set of discord.js-style APIs, while the supplied driver performs actual platform connections and operations.
+
+~~~js
+import {
+  Client,
+  GatewayIntentBits,
+  EmbedBuilder,
+  CallbackDriver
+} from "bixie-bridge/discord";
+
+const driver = new CallbackDriver({
+  platform: "matador",
+  capabilities: ["messages.create"],
+  connect: async ({ token, emit }) => {
+    // Connect through a real Matador driver and normalize native events
+    // before forwarding them to emit("messageCreate", message).
+    await connectToMatador({ token, emit });
+  },
+  request: async (operation, payload) => {
+    // Delegate supported operations to the native Matador driver.
+    return requestMatador(operation, payload);
+  }
+});
+
+const client = new Client({
+  driver,
+  intents: [GatewayIntentBits.GuildMessages]
+});
+
+client.on("messageCreate", async message => {
+  const embed = new EmbedBuilder()
+    .setTitle("Received")
+    .setDescription(message.content);
+  await message.channel.send({ embeds: [embed] });
+});
+
+await client.login(process.env.MATADOR_TOKEN);
+~~~
+
+connectToMatador and requestMatador above are illustrative host functions, not Bridge exports. They must be implemented by a real platform driver. Until that driver exists, this snippet describes the driver boundary and is not a ready-to-run Matador connection.
+
+## What the driver is responsible for
+
+A driver owns the destination platform's native SDK client, credentials, event subscriptions, API calls and rate limits. It normalizes native events into the source-compatible shape expected by the facade and performs requests such as message creation or channel lookup.
+
+Bridge never fabricates an endpoint, assumes two APIs behave alike, or stores platform tokens in event payloads.
+
+## Existing event translation layer
+
+The original SDK-neutral event layer remains available for applications that need to translate events between independently running platform clients.
 
 | Component | Purpose |
 | --- | --- |
-| Versioned JSON protocol | Common event envelope shared by both languages |
+| Versioned JSON protocol | Shared event envelope for JavaScript and Python |
 | Permission translator | Explicit Discord ↔ Matador permission-bit mapping |
-| Role translator | Role fields, colours and safe metadata |
-| Channel translator | Supported channel-kind conversion |
+| Role/channel translators | Supported fields and safe metadata conversion |
 | Message translator | Plain text, simple embeds and cards |
-| Identity map | Reciprocal IDs for roles, channels and messages |
+| Identity map | Reciprocal IDs for resources that differ between platforms |
 | Event deduplicator | In-memory duplicate guard with configurable TTL |
 | BridgeAdapter | Validates, maps, translates and delivers through host callbacks |
-| Host examples | Discord.js adapter and Python Matator adapter |
 
-See [compatibility](docs/COMPATIBILITY.md) for supported fields and warnings.
+This low-level event router is a separate capability. It is not the same thing as migrating a whole bot.
 
-## The adapter: how a bot uses Bridge
+## Compatibility rules
 
-Bridge does not create Discord or Matador clients. Each bot keeps its own SDK client, token, command registry and primary storage. The host adapter connects existing event handlers to Bridge.
-
-The adapter pipeline is:
-
-1. Receive a native platform event from the existing bot client.
-2. Normalize it and create a Bridge v1 envelope.
-3. Ignore bridge-originated echoes and already processed event IDs.
-4. Resolve the destination server/channel/resource ID from the host's own storage.
-5. Convert only fields with a documented equivalent.
-6. Report unsupported fields as warnings.
-7. Call the host-provided delivery callback, which uses the host's native SDK or configured transport.
-8. Save the processed event ID and destination receipt in the host's existing storage.
-
-The adapter never receives platform tokens and never writes directly to a platform API.
-
-### JavaScript / Bixie
-
-Install the package, then attach the adapter to Bixie's existing Discord.js client:
-
-- [Complete Discord.js → Matador example](examples/bixie-discord-to-matador.js)
-- API: `BridgeAdapter`, `discordMessageEvent`, `discordMessageToMatadorCards`
-
-### Python / Matator
-
-Install the package in Matator's Python environment and register the returned message handler through Matator's existing event system:
-
-- [Complete Matator → Discord example](examples/matator-to-discord.py)
-- API: `BridgeAdapter`, `create_envelope`, `matador_message_to_discord_payload`
-
-These examples deliberately accept host callbacks for ID lookup, native delivery and durable event storage. The repository does not guess SDK method names or replace your existing clients.
-
-## Important: a library is not a transport
-
-If Bixie and Matator run as separate processes, the two processes still need a way to exchange Bridge envelopes. That can be an existing authenticated API, local IPC, a queue, or a single host process that owns both platform clients. Bridge defines the event format and translation, but it does not start a daemon, web server, relay or message queue.
-
-Choose one transport and keep it authenticated. Do not expose bot tokens to Bridge or place them inside event payloads.
+- A familiar method name does not guarantee identical platform behavior.
+- Permission bit positions must be mapped explicitly; never copy raw bitfields.
+- Unsupported operations must fail visibly instead of silently succeeding.
+- Voice, webhooks, advanced components, scheduled events and platform-only features need dedicated implementations.
+- The migration tool must not overwrite the original project's command registry, primary database or business logic.
+- Never run a migrated bot against a live destination before reviewing its preflight report and testing it in a separate environment.
 
 ## Independence and separation
 
-- Bixie Discord and Bixie Matator are separate host applications.
-- Each host owns its own platform client and credentials.
-- Discord commands and Matator commands stay separate.
-- Each host keeps its own primary database, logs and delivery checkpoints.
-- Bridge is a shared library; it is not a third bot and does not own either bot's state.
-- Host repositories install Bridge as a package; they do not need a Git submodule or copied translator source.
-
-## Safety and correctness rules
-
-1. Never copy raw permission bit positions between platforms.
-2. Never assume a field has an equivalent on the other platform.
-3. Unmapped permission bits and unsupported fields must be logged or surfaced.
-4. Never silently grant broader permissions to replace an unsupported permission.
-5. Never delete a destination resource because a source snapshot is incomplete.
-6. Do not process a translated write as a fresh source event; use an origin marker and event de-duplication.
-7. Persist processed event IDs in the host's storage if duplicate prevention must survive restarts.
-8. Keep platform tokens and other secrets in the host's secret manager, never in Bridge envelopes.
+- Bixie Bridge is a standalone library and CLI, not a third bot.
+- Bixie Discord and Bixie Matador remain separate applications unless a maintainer deliberately migrates one of them.
+- Platform command registries, credentials and primary storage are not automatically merged.
+- Bridge does not need a Git submodule or copied source tree inside host repositories.
 
 ## Development
 
 Run from the repository root:
 
-```bash
+~~~bash
+npm run check
 npm test
 python -m unittest discover -s python/tests -v
-```
+~~~
 
-See:
+Documentation:
 - [Architecture](docs/ARCHITECTURE.md)
+- [Migration and API compatibility](docs/MIGRATION.md)
 - [Installation and integration](docs/INTEGRATION.md)
 - [Compatibility matrix](docs/COMPATIBILITY.md)
 - [Event schema](protocol/v1/event.schema.json)
