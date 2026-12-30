@@ -13,7 +13,7 @@ This document separates data translators from the bot portability runtime. A fie
 | Callback driver contract | Available | For custom integrations and future platform drivers |
 | Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
-| Automatic source rewriting | Not implemented | Future codemods must be opt-in and limited to mechanical changes |
+| Automatic source rewriting | Limited first codemod | Opt-in Discord.js import/manifest preparation for Node.js -> Matator; backups are created. General API rewrites are not implemented |
 
 ## Runtime API coverage
 
