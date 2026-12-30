@@ -34,8 +34,10 @@ def _platform(value: Any, field: str) -> str:
 def _descriptor(value: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise AttachmentTransferError("Attachment descriptor must be a mapping.", "INVALID_ATTACHMENT")
-    filename = re.sub(r"[\/\\\x00-\x1f\x7f]", "_", str(value.get("filename") or value.get("name") or ""))
-    filename = re.sub(r"\s+", " ", filename).strip()[:255]
+    raw_filename = str(value.get("filename") or value.get("name") or "")
+    if re.search(r"[\/\\\x00-\x1f\x7f]", raw_filename):
+        raise AttachmentTransferError("Attachment filename contains path separators or control characters.", "INVALID_FILENAME")
+    filename = re.sub(r"\s+", " ", raw_filename).strip()[:255]
     if not filename or filename in {".", ".."}:
         raise AttachmentTransferError("Attachment filename is empty or unsafe.", "INVALID_FILENAME")
     content_type = str(value.get("content_type") or value.get("contentType") or "application/octet-stream").strip().lower()
