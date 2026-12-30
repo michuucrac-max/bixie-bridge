@@ -100,12 +100,14 @@ test("converts Discord message text and embeds into Matador cards", () => {
     channelId: "chan-1",
     author: { id: "user-1", username: "Nachi" },
     content: "Hello from Discord",
-    embeds: [{ title: "Notice", description: "Welcome!", color: 0x8b5cf6 }]
+    embeds: [{ title: "Notice", description: "Welcome!", color: 0x8b5cf6 }],
+    attachments: [{ id: "f1", name: "hello.txt", contentType: "text/plain", size: 4, url: "https://files.example/hello.txt" }]
   });
   assert.equal(result.cards.length, 2);
   assert.equal(result.cards[0].text, "Hello from Discord");
   assert.equal(result.cards[1].title, "Notice");
   assert.equal(result.cards[1].color, "#8B5CF6");
+  assert.equal(result.attachments[0].filename, "hello.txt");
 });
 
 test("converts Matador cards into a Discord-compatible payload", () => {
