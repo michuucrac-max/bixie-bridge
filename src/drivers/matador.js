@@ -628,6 +628,15 @@ export class MatadorDriver {
           (payload.serverId ?? payload.guildId ? [payload.serverId ?? payload.guildId] : this.testServerIds);
         const serverIds = [...new Set((Array.isArray(requested) ? requested : requested == null ? [] : [requested])
           .map(value => id(value, "serverId")))];
+        const configured = new Set(this.testServerIds);
+        const outsideAllowlist = serverIds.filter(serverId => !configured.has(serverId));
+        if (outsideAllowlist.length) {
+          throw new BridgeDriverError(
+            "Command sync targets servers outside the configured testServerIds allow-list: " +
+              outsideAllowlist.join(", "),
+            { operation: name }
+          );
+        }
         const globalScope = serverIds.length === 0 && this.allowGlobalCommands;
         if (!serverIds.length && !globalScope) {
           throw new BridgeDriverError(
