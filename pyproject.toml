@@ -26,6 +26,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+matador = ["matador-chat>=0.5.0,<0.6.0"]
+
 [project.urls]
 Homepage = "https://github.com/michuucrac-max/bixie-bridge"
 Repository = "https://github.com/michuucrac-max/bixie-bridge"
@@ -37,6 +40,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["python"]
+include = ["bixie_bridge*", "discord*"]
 
 [tool.setuptools.package-data]
 bixie_bridge = ["data/*.json"]
