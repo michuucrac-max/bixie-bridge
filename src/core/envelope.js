@@ -13,7 +13,11 @@ export const EVENT_TYPES = new Set([
   "reaction.added", "reaction.removed"
 ]);
 
-const PLATFORMS = new Set(["discord", "matador"]);
+const PLATFORM_PATTERN = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/;
+
+export function isPlatformId(value) {
+  return typeof value === "string" && value.length <= 64 && PLATFORM_PATTERN.test(value);
+}
 const RESOURCE_TYPES = new Set(["server", "role", "channel", "message", "member", "reaction"]);
 
 export class BridgeValidationError extends TypeError {
@@ -47,7 +51,7 @@ export function validateEnvelope(value) {
   if (!value.source || typeof value.source !== "object" || Array.isArray(value.source)) {
     throw new BridgeValidationError("source must be an object.");
   }
-  if (!PLATFORMS.has(value.source.platform)) {
+  if (!isPlatformId(value.source.platform)) {
     throw new BridgeValidationError("source.platform must be discord or matador.");
   }
   requireText(value.source.server_id, "source.server_id");
