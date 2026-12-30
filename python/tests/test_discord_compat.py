@@ -319,6 +319,83 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
                 sys.path.remove(directory)
                 sys.modules.pop("bridge_test_extension", None)
 
+    async def test_app_command_sync_targets_multiple_servers_without_cross_scope_conflicts(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot(
+            "!",
+            test_servers=["server-one", "server-two"],
+            shard=(0, 2),
+            _native_factory=factory,
+        )
+
+        @bot.tree.command(name="status", description="Show bot status")
+        async def status(interaction: discord.Interaction):
+            await interaction.response.send_message("ready")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        await bot.start("token")
+
+        native = natives[0]
+        self.assertEqual(native.options["shard"], (0, 2))
+        self.assertNotIn("test_server", native.options)
+        self.assertEqual(
+            [fields["server"] for _, fields in native.commands.created],
+            ["server-one", "server-two"],
+        )
+        self.assertEqual(
+            [fields["name"] for _, fields in native.commands.created],
+            ["status", "status"],
+        )
+        self.assertEqual(len([key for key in native.handlers if key == ("command", "status")]), 1)
+
+    async def test_app_command_sync_rejects_servers_outside_the_allowlist(self):
+        bot = commands.Bot(
+            "!",
+            test_servers=["server-one"],
+            _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts),
+        )
+
+        @bot.tree.command(name="status", description="Show bot status")
+        async def status(interaction: discord.Interaction):
+            await interaction.response.send_message("ready")
+
+        async def setup_hook():
+            await bot.tree.sync(guilds=["server-one", "server-two"])
+
+        bot.setup_hook = setup_hook
+        with self.assertRaises(BridgeCompatibilityError):
+            await bot.start("token")
+        self.assertEqual(bot._native.commands.created, [])
+
+    async def test_nonzero_shards_cannot_sync_commands(self):
+        bot = commands.Bot(
+            "!",
+            test_servers=["server-one"],
+            shard=(1, 2),
+            _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts),
+        )
+
+        @bot.tree.command(name="status", description="Show bot status")
+        async def status(interaction: discord.Interaction):
+            await interaction.response.send_message("ready")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        with self.assertRaisesRegex(BridgeCompatibilityError, "Only shard 0"):
+            await bot.start("token")
+        self.assertEqual(bot._native.commands.created, [])
+
     async def test_app_command_sync_creates_only_missing_test_server_commands(self):
         natives = []
 
