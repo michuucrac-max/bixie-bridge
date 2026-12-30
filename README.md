@@ -64,7 +64,7 @@ Use `--language python` or `--language both` as appropriate. The installer creat
 
 The generated file is the Bridge entry point, not a bot token or a platform client. Your application passes native source and target connector objects to `createBridge()`, then calls `await bridge.connect()` from the bot process. A connector implements the platform-specific event, resource lookup, message delivery and (when enabled) file download/upload methods. The manifest stores only platform names and transfer limits, never credentials.
 
-For a source checkout, use `node ./src/cli.js install . --from discord --to matador`. For Python, use `python -m bixie_bridge.universal install . --from discord --to matador`.
+For a source checkout, use `node ./src/cli.js install . --from discord --to matador`. For Python, after installing the local package, use `bixie-bridge install . --from discord --to matador`.
 
 ## Inspect a bot before migrating
 
