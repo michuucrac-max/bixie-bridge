@@ -7,6 +7,7 @@ not silently emulated.
 from __future__ import annotations
 
 import inspect
+import types
 import typing
 from dataclasses import dataclass
 from typing import Any, Callable, get_args, get_origin
@@ -95,7 +96,7 @@ def _matador_kind(annotation: Any) -> tuple[str, bool]:
     if origin is typing.Annotated:
         annotation = get_args(annotation)[0]
         origin = get_origin(annotation)
-    if origin in (typing.Union, getattr(typing, "UnionType", object())):
+    if origin in (typing.Union, types.UnionType):
         args = get_args(annotation)
         non_none = tuple(item for item in args if item is not type(None))
         if len(non_none) == 1 and len(non_none) != len(args):
