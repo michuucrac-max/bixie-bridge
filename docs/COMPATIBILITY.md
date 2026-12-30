@@ -9,7 +9,7 @@ The preflight scanner recognises the following Discord SDK families. Recognition
 | Language family | Recognised SDKs | Runtime status |
 | --- | --- | --- |
 | JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js partial facade only; Eris and Discordeno are scan-only |
-| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | Scan-only; each needs a Python compatibility layer. discord.py and Pycord share the import name discord, so dependency metadata is used to distinguish them |
+| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | discord.py / Pycord have an initial partial facade for Client, prefix commands, message events and simple embeds; Nextcord, Disnake, Hikari and Interactions.py are scan-only. Declare the dependency because discord.py and Pycord share the import name `discord` |
 | Java / Kotlin | JDA, Discord4J | Scan-only; JVM runtime not implemented |
 | C# | Discord.Net, DSharpPlus | Scan-only; .NET runtime not implemented |
 | Go | DiscordGo | Scan-only; Go runtime not implemented |
@@ -28,7 +28,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
 | Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat and environment-based selection; live end-to-end validation still required |
 | Callback driver contract | Available | For custom integrations and future platform drivers |
-| Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
+| Python discord.py / Pycord-shaped facade | Early subset | Matador destination; Client, Bot prefix commands, READY / message events, text send/reply/edit/delete, basic embeds; not a full replacement |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
 | Automatic source rewriting | Limited first codemod | Opt-in Discord.js import/manifest preparation for Node.js -> Matator; backups are created. General API rewrites are not implemented |
 
@@ -54,7 +54,28 @@ The scanner reads common source and dependency files, including package.json, Py
 | Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
 | Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
 
-The facade and driver are not a drop-in replacement for every discord.js class or method.
+The JavaScript facade and Matador driver are not a drop-in replacement for every discord.js class or method. The Python facade is likewise only an initial discord.py / Pycord subset; see the Python API coverage section below.
+
+## Python discord.py / Pycord facade
+
+| API area | Current facade | Status |
+| --- | --- | --- |
+| `discord.Client` / `discord.ext.commands.Bot` | Basic lifecycle and native Matador bot connection | Partial |
+| `@bot.event` / `add_listener` | READY, message, message edit/delete, guild, channel and member events | Partial |
+| Prefix commands | `@bot.command`, aliases, `Context.send/reply`, basic string/int/float/bool arguments | Partial |
+| Message objects | Author, channel, guild, reply, edit and delete | Partial |
+| Embeds | Title, description, colour and simple fields to Matador cards | Partial |
+| Intents | Familiar object and names only; Matador's portal permissions are configured separately | Limited |
+| Slash commands / app_commands | Not implemented | Unsupported |
+| Cogs / extensions / tasks | Not implemented | Unsupported |
+| Views, buttons, select menus and modals | Not implemented | Unsupported |
+| Attachments, voice, webhooks, permission overwrites | Not implemented by this facade | Unsupported |
+
+The Python facade imports under the familiar `discord` and `discord.ext.commands` namespaces. Remove the original `discord.py` or `py-cord` distribution before installing Bixie Bridge: those distributions also own the `discord` import package and cannot safely be installed side-by-side.
+
+Install the optional Matador driver with `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
+
+This facade does not register slash commands or replace the Matador command list. It handles the supported prefix-command subset from message events. Always test in a disposable Matador server first.
 
 ## Driver safeguards
 
