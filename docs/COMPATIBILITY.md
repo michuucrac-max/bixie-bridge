@@ -27,7 +27,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Multi-SDK framework recognition | Available | 18 Discord SDKs identified for migration planning; recognition is not runtime support |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
-| Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat, multi-server command scopes and environment-based selection; live end-to-end validation still required |
+| Matador REST/Gateway driver | Early alpha | Gateway server auto-discovery, per-server command registration, automatic join handling, reconnect/backoff and structured logs; mocked transport tests only, live end-to-end validation still required |
 | Callback driver contract | Available | For custom integrations and future platform drivers |
 | Python discord.py / Pycord-shaped facade | Early subset | Matador destination; Client, Bot prefix commands, READY / message events, text send/reply/edit/delete, basic embeds; not a full replacement |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
@@ -38,8 +38,8 @@ The scanner reads common source and dependency files, including package.json, Py
 | API area | Current facade | Status |
 | --- | --- | --- |
 | Client construction and login lifecycle | Explicit driver or BIXIE_BRIDGE_TARGET=matador | Partial |
-| Multi-server operation | One connection can handle multiple Matador servers; resource IDs remain server-scoped | Partial; caches are local to the current connection/shard |
-| Python sharding | Native Matador shard tuple passed through; only shard 0 syncs Bridge slash commands | Partial |
+| Multi-server operation | One connection discovers every server in Gateway READY and tracks SERVER_CREATE/UPDATE/DELETE | Partial; caches are local to the current connection/shard |
+| Python sharding | Native Matador shard tuple passed through; each shard discovers its own servers and only shard 0 syncs commands | Partial |
 | Client ready and basic message event dispatch | Normalized Gateway events | Partial |
 | Collection cache helpers | Collection | Partial |
 | Text message send/reply/edit/delete | REST operations | Partial |
@@ -53,7 +53,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Guild cache/fetch | READY cache across all servers on the connection; create/update/remove events | Partial |
 | Role create/update/delete | Explicit permission and colour conversion | Partial |
 | Member role add/remove | REST operation mapping | Partial |
-| Command registration | SlashCommandBuilder subset; individual command creates in one or more explicit server scopes | Partial; non-destructive sync; global scope is opt-in |
+| Command registration | SlashCommandBuilder subset; no-ID sync targets every Gateway-discovered server and new servers are added automatically | Partial; non-destructive per-server creates; global scope remains opt-in |
 | File and attachment transfer | Not implemented | Unsupported |
 | Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
 | Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
@@ -86,7 +86,7 @@ The Python facade imports under the familiar `discord` and `discord.ext.commands
 
 From a repository checkout, install the optional Matador driver with `python -m pip install ".[matador]"`. Once the PyPI release exists, use `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
 
-Slash-command registration requires an explicit server allow-list. The Python facade accepts `test_servers=[...]` or the Bridge extension `tree.sync(guilds=[...])`; the JavaScript driver accepts `MATADOR_TEST_SERVER_IDS` or per-call `guildIds`. Bridge reads the current command list, validates all target scopes, then calls Matador's individual create-command endpoint only for missing commands. It never calls the whole-list replacement endpoint, deletes commands or overwrites conflicting definitions. Global creation requires explicit opt-in. Always test in disposable Matador servers first.
+Normal operation requires no server IDs. After Gateway READY, the JavaScript driver and Python facade enumerate every server in the connection's cache and individually create missing slash commands in each server. A server joined later is detected through SERVER_CREATE and receives the same command definitions. Python calls made in setup_hook are queued until READY. Optional `test_servers=[...]` / `MATADOR_TEST_SERVER_IDS` values still restrict a development sync; the JavaScript facade also accepts per-call `guildIds`. Bridge reads the current command list and validates each scope before creating missing commands. It never calls the whole-list replacement endpoint, deletes commands or overwrites conflicting definitions. Global creation is not used as a fallback.
 
 ## Driver safeguards
 
@@ -94,8 +94,20 @@ Slash-command registration requires an explicit server allow-list. The Python fa
 - Command sync is limited to explicit test-server IDs by default and uses individual create calls. Global command creation needs explicit opt-in; replacement/deletion is not used.
 - Unsupported permission bits cause role conversion to fail instead of being silently dropped.
 - Unsupported attachment and component payloads fail visibly.
-- The Gateway driver sends periodic heartbeat pings but reports a disconnect instead of reconnecting automatically.
+- The JavaScript Gateway driver sends periodic heartbeats, retries transient startup failures and reconnects after an established connection drops with capped exponential backoff. Its logs and lifecycle events expose disconnect/reconnect attempts.
+- The Python Matador SDK's Gateway listener reconnects with backoff; Bridge logs startup, server lifecycle, command sync and callback failures. Exceptions in one user event listener are logged and do not block other listeners.
 - These transport tests use mocks; live account testing remains outstanding.
+
+## Reliability and diagnostics
+
+| Area | Behavior | Notes |
+| --- | --- | --- |
+| JavaScript Gateway startup | Retries transient GET/Gateway failures with exponential backoff | 401/403 authentication failures are surfaced immediately |
+| JavaScript reconnect | Reconnects after unexpected close; refreshes READY cache and rechecks known-server commands | Configurable retry count and backoff |
+| Python Gateway | Uses the Matador SDK's built-in reconnect loop | Bridge re-runs discovered-server command sync on READY |
+| Event callbacks | Exceptions are logged; remaining callbacks continue | Cancellation still propagates |
+| Python logging | Dedicated `bixie_bridge` logger; `configure_logging(level, stream)` helper | `BIXIE_BRIDGE_LOG_LEVEL` supported |
+| JavaScript logging | Structured `onLog(entry)` callback and console logger | Also emits a `log` client event |
 
 ## Dependency versions
 
