@@ -3,7 +3,7 @@
 Only the documented compatibility subset is implemented. Install the Matador
 extra to use this facade with the Matador destination driver.
 """
-from . import app_commands
+from . import app_commands, ui
 from bixie_bridge.discord_compat import (
     BridgeCompatibilityError,
     Client,
@@ -23,6 +23,7 @@ __version__ = "0.2.0"
 
 __all__ = [
     "app_commands",
+    "ui",
     "BridgeCompatibilityError",
     "Client",
     "Color",
