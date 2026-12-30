@@ -155,6 +155,14 @@ test("MatadorDriver keeps guild and channel caches isolated across server lifecy
   assert.equal(driver.channels.has("channel-2"), false);
   assert.equal(driver.channels.has("channel-3"), true);
 
+  send("SERVER_UPDATE", {
+    id: "server-2",
+    description: "Partial server update"
+  });
+  assert.equal(driver.servers.get("server-2").name, "Second server renamed");
+  assert.equal(driver.servers.get("server-2").channels[0].id, "channel-3");
+  assert.equal(driver.channels.has("channel-3"), true);
+
   send("SERVER_DELETE", { id: "server-2" });
   assert.equal(driver.servers.has("server-2"), false);
   assert.equal(driver.channels.has("channel-3"), false);
