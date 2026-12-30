@@ -466,3 +466,57 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         bot = commands.Bot("!", _native_factory=lambda *_args, **_kwargs: None)
         with self.assertRaises(ValueError):
             bot._message_fields("Choose", view=view)
+
+
+    async def test_decorated_view_callbacks_can_be_registered_during_setup_hook(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", _native_factory=factory)
+        invoked = []
+
+        class PersistentView(discord.ui.View):
+            def __init__(self):
+                super().__init__(timeout=None)
+
+            @discord.ui.button(
+                label="Approve",
+                style=discord.ui.ButtonStyle.primary,
+                custom_id="persistent:approve",
+            )
+            async def approve(self, interaction, button):
+                invoked.append(button.custom_id)
+                await interaction.response.send_message("Approved.")
+
+            @discord.ui.select(
+                placeholder="Pick one",
+                custom_id="persistent:pick",
+                options=[
+                    discord.ui.SelectOption(label="A", value="a"),
+                    discord.ui.SelectOption(label="B", value="b"),
+                ],
+            )
+            async def pick(self, interaction, select):
+                invoked.extend(select.values)
+                await interaction.response.send_message("Picked.")
+
+        view = PersistentView()
+
+        async def setup_hook():
+            bot.add_view(view)
+
+        bot.setup_hook = setup_hook
+        await bot.start("token")
+        self.assertIn(("button", "persistent:approve"), natives[0].handlers)
+        self.assertIn(("menu", "persistent:pick"), natives[0].handlers)
+
+        click = FakeMatadorInteraction()
+        await natives[0].handlers[("button", "persistent:approve")](click)
+        choose = FakeMatadorInteraction()
+        choose.values = ["b"]
+        await natives[0].handlers[("menu", "persistent:pick")](choose)
+        self.assertEqual(invoked, ["persistent:approve", "b"])
