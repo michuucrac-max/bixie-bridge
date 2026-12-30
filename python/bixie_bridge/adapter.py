@@ -61,7 +61,7 @@ def _validate_target(ref: Mapping[str, Any], platform: str, resource_type: str) 
     allowed_types = {"channel", "message"} if resource_type == "message" else {resource_type}
     if ref.get("resource_type") not in allowed_types:
         raise TypeError("The destination resource type is not valid for this source event.")
-    target: dict[str, str] = {"platform": platform, "resource_type": resource_type}
+    target: dict[str, str] = {"platform": platform, "resource_type": str(ref["resource_type"])}
     for field in ("server_id", "resource_id"):
         value = ref.get(field)
         if not isinstance(value, str) or not value.strip():
