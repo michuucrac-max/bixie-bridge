@@ -6,6 +6,7 @@ import { Client, GatewayIntentBits } from "../src/compat/index.js";
 
 class FakeWebSocket extends EventEmitter {
   static instances = [];
+  static readyData = null;
   constructor(url, options) {
     super();
     this.url = url;
@@ -16,18 +17,16 @@ class FakeWebSocket extends EventEmitter {
     setImmediate(() => {
       this.readyState = 1;
       this.emit("open");
-      this.emit("message", Buffer.from(JSON.stringify({
-        t: "READY",
-        d: {
-          me: { id: "bot-user", username: "bridge-bot" },
-          servers: [{
-            id: "server-1",
-            name: "Test server",
-            channels: [{ id: "channel-1", server_id: "server-1", name: "general", kind: "text" }]
-          }],
-          dms: []
-        }
-      })));
+      const readyData = FakeWebSocket.readyData || {
+        me: { id: "bot-user", username: "bridge-bot" },
+        servers: [{
+          id: "server-1",
+          name: "Test server",
+          channels: [{ id: "channel-1", server_id: "server-1", name: "general", kind: "text" }]
+        }],
+        dms: []
+      };
+      this.emit("message", Buffer.from(JSON.stringify({ t: "READY", d: readyData })));
     });
   }
   ping(callback) {
@@ -124,6 +123,84 @@ test("MatadorDriver keeps guild and channel caches isolated across server lifecy
   await driver.disconnect();
 });
 
+test("MatadorDriver discovers all servers and syncs commands without configured IDs", async () => {
+  const requests = [];
+  const logs = [];
+  FakeWebSocket.readyData = {
+    me: { id: "bot-user", username: "bridge-bot" },
+    servers: [
+      { id: "server-a", name: "A", channels: [] },
+      { id: "server-b", name: "B", channels: [] }
+    ],
+    dms: []
+  };
+  const driver = new MatadorDriver({
+    WebSocketImpl: FakeWebSocket,
+    onLog: entry => logs.push(entry),
+    fetchImpl: async (url, init) => {
+      requests.push({ url: String(url), init });
+      if (String(url).endsWith("/bot")) return response({ id: "app-1" });
+      if (new URL(String(url)).pathname.endsWith("/commands") && init.method === "GET") return response([]);
+      return response({ id: "created" });
+    }
+  });
+  try {
+    await driver.connect({ token: "token", emit: () => {} });
+    await driver.request("commands.sync", {
+      commands: [{ name: "ping", description: "Ping", options: [] }]
+    });
+    const firstWave = requests.filter(item =>
+      new URL(item.url).pathname.endsWith("/commands") && item.init.method === "POST"
+    );
+    assert.deepEqual(firstWave.map(item => JSON.parse(item.init.body).server_id), ["server-a", "server-b"]);
+
+    const socket = FakeWebSocket.instances.at(-1);
+    socket.emit("message", Buffer.from(JSON.stringify({
+      t: "SERVER_CREATE",
+      d: { id: "server-c", name: "C", channels: [] }
+    })));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const allCreates = requests.filter(item =>
+      new URL(item.url).pathname.endsWith("/commands") && item.init.method === "POST"
+    );
+    assert.deepEqual(allCreates.map(item => JSON.parse(item.init.body).server_id), [
+      "server-a", "server-b", "server-c"
+    ]);
+    assert.ok(logs.some(entry => entry.event === "commands_synchronized"));
+    assert.ok(logs.some(entry => entry.event === "server_discovered"));
+  } finally {
+    await driver.disconnect();
+    FakeWebSocket.readyData = null;
+  }
+});
+
+test("MatadorDriver reconnects after an unexpected Gateway close and can be stopped", async () => {
+  const emitted = [];
+  const before = FakeWebSocket.instances.length;
+  const driver = new MatadorDriver({
+    reconnectBaseDelayMs: 100,
+    reconnectMaxDelayMs: 100,
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async () => response({ id: "app-1" })
+  });
+  await driver.connect({ token: "token", emit: (...event) => emitted.push(event) });
+  const firstSocket = FakeWebSocket.instances.at(-1);
+  firstSocket.close(4000, "simulated interruption");
+  await new Promise(resolve => setTimeout(resolve, 180));
+
+  assert.equal(FakeWebSocket.instances.length, before + 2);
+  assert.equal(driver.connected, true);
+  assert.ok(emitted.some(([name]) => name === "disconnect"));
+  assert.ok(emitted.some(([name]) => name === "reconnecting"));
+  assert.ok(emitted.some(([name]) => name === "reconnected"));
+
+  await driver.disconnect();
+  const afterDisconnect = FakeWebSocket.instances.length;
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(FakeWebSocket.instances.length, afterDisconnect);
+  assert.equal(driver.connected, false);
+});
+
 test("MatadorDriver translates messages and creates commands independently in several servers", async () => {
   const requests = [];
   const driver = new MatadorDriver({
@@ -193,7 +270,7 @@ test("MatadorDriver blocks global command registration by default", async () => 
   await driver.connect({ token: "token", emit: () => {} });
   await assert.rejects(
     driver.request("commands.sync", { commands: [] }),
-    /Command sync is blocked/
+    /No Matador servers have been discovered yet/
   );
   await driver.disconnect();
 });
