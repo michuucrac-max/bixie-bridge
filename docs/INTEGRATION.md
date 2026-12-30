@@ -39,7 +39,7 @@ The initial discord.js-shaped surface is imported from `bixie-bridge/discord`. A
 
 ~~~env
 BIXIE_BRIDGE_TARGET=matador
-MATADOR_TEST_SERVER_ID=your-test-server-id
+MATADOR_TEST_SERVER_IDS=server-id-one,server-id-two
 ~~~
 
 ~~~js
@@ -54,7 +54,7 @@ await client.login(process.env.MATADOR_TOKEN);
 
 For a smaller source diff after the npm package is published, a project's dependency can alias `discord.js` to `bixie-bridge`. The package root re-exports the initial compatibility API and the `discord.js/builders` subpath is provided. The existing login call stays the same, but the token supplied there must be a Matador bot token.
 
-The Matador driver connects through the native Gateway and REST API, sends periodic heartbeat pings and implements the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). It has mock-transport tests; live account testing remains outstanding. It is not a full drop-in replacement for all discord.js APIs, and imports from `@discordjs/*` packages are not automatically aliased.
+The Matador driver connects through the native Gateway and REST API, sends periodic heartbeat pings and implements the operations listed in [COMPATIBILITY.md](COMPATIBILITY.md). It can target several server scopes for command creation. Commands are added individually after a read-only preflight; no whole-list replacement or deletion is performed. It has mock-transport tests; live account testing remains outstanding. It is not a full drop-in replacement for all discord.js APIs, and imports from `@discordjs/*` packages are not automatically aliased.
 
 ## Existing event adapters
 
@@ -64,6 +64,10 @@ The generic BridgeAdapter is available in JavaScript and Python. Hosts provide:
 - deliver(context): make the native destination API call.
 
 Optional callbacks provide echo filtering, durable duplicate detection, checkpoint persistence and warning reporting.
+
+## Multiple servers
+
+A single Matador bot connection can receive events from all servers the bot has joined. Set a comma-separated allow-list with `MATADOR_TEST_SERVER_IDS`; the legacy single-server `MATADOR_TEST_SERVER_ID` is still accepted. Python applications can use `test_servers=[...]` and Matador's native `shard=(index, total)` option to split a large bot across processes. Each shard owns only its local cache; only shard 0 should run Bridge command synchronization.
 
 The existing examples remain focused on message translation:
 
