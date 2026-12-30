@@ -4,7 +4,7 @@
 
 Bixie Bridge is an SDK-neutral compatibility library for translating supported data between Discord and Matador. It provides a shared event protocol, bidirectional converters, identity mapping helpers and host adapters for JavaScript and Python.
 
-- **Source:** public GitHub repository, MIT license.
+- **License:** MIT. The source repository is currently still private; its visibility must be changed to public in GitHub Settings before outside contributors can access it.
 - **JavaScript:** Node.js 22 or newer.
 - **Python:** Python 3.11 or newer.
 - **Runtime dependencies:** none for the translation library itself.
