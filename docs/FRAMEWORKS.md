@@ -1,0 +1,42 @@
+# Framework support
+
+Bixie Bridge separates **source SDKs** from **destination platforms**. A source SDK is the library an existing bot was written against. A destination platform is where the migrated bot will run. A driver is needed for each destination, and a compatibility facade is needed for each source SDK or genuinely compatible SDK family.
+
+This distinction matters: detecting a dependency or import is not proof that Bridge can execute the bot.
+
+## Recognised source SDKs
+
+| Language | SDKs | Current state |
+| --- | --- | --- |
+| JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js has an initial partial facade. Eris and Discordeno are detected for preflight only. |
+| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | Detected for preflight only. Python runtime work starts with the discord.py / Pycord family. |
+| Java / Kotlin | JDA, Discord4J | Detected for preflight only. |
+| C# | Discord.Net, DSharpPlus | Detected for preflight only. |
+| Go | DiscordGo | Detected for preflight only. |
+| Rust | Serenity, Twilight | Detected for preflight only. |
+| PHP | DiscordPHP | Detected for preflight only. |
+| Lua | Discordia | Detected for preflight only. |
+
+## Planned implementation order
+
+1. **Python shared family:** discord.py and Pycord first. They share the top-level `discord` import namespace, so the installed distribution must be determined from project dependency metadata. Nextcord and Disnake have similar concepts but different package namespaces and version-specific behavior; they need explicit compatibility profiles rather than blind import renames.
+2. **Python distinct models:** Hikari and Interactions.py. These have different event, command and interaction APIs and must be adapted deliberately.
+3. **JavaScript alternatives:** Eris and Discordeno, each through a separate source facade. The existing discord.js facade remains independent.
+4. **JVM and .NET:** JDA, Discord4J, Discord.Net and DSharpPlus.
+5. **Systems languages:** DiscordGo, Serenity and Twilight.
+6. **Additional ecosystems:** DiscordPHP and Discordia.
+
+The first goal for every source adapter is a small, tested common surface: client lifecycle, events, text messages, embeds/cards, channels, roles, command registration and interaction responses. Features such as voice, attachments, webhooks, permission overwrites, advanced components and sharding require separate capability work.
+
+## Separation rules
+
+- Do not combine source command registries or overwrite native command definitions during migration.
+- A source SDK facade must not own or merge the bot's database, business logic, credentials or logs.
+- Each language runtime keeps its own native client and event loop. Shared protocol definitions and mapping tables may be reused, but SDK clients and caches are not shared.
+- A destination driver owns authentication, native API calls, rate limits, resource validation and event delivery.
+- Every unsupported operation must fail visibly. The scanner must never claim a runtime adapter exists simply because it recognises the SDK.
+- Test migrations with fixture projects and a disposable destination server before enabling production credentials.
+
+## Current destination scope
+
+The current repository contains an early-alpha JavaScript Matador driver and a callback driver contract. It does not yet contain a production-ready native Discord destination driver or Python, JVM, .NET, Go, Rust, PHP or Lua runtimes. See [COMPATIBILITY.md](COMPATIBILITY.md) for the exact runtime matrix.
