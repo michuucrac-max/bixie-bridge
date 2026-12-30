@@ -1,9 +1,11 @@
 import { EventEmitter } from "node:events";
 import { Collection } from "./collection.js";
 import { BridgeChannel, BridgeGuild, BridgeMessage, normalizePayload } from "./entities.js";
+import { BridgeInteraction } from "./interaction.js";
 
 export { Collection } from "./collection.js";
 export { BridgeDriverError, CallbackDriver } from "./driver.js";
+export { BridgeInteraction } from "./interaction.js";
 
 export const Events = Object.freeze({
   ClientReady: "clientReady",
@@ -56,9 +58,7 @@ function builderData(value) {
 }
 
 export class EmbedBuilder {
-  constructor(data = {}) {
-    this.data = { ...data };
-  }
+  constructor(data = {}) { this.data = { ...data }; }
   setTitle(value) { this.data.title = String(value); return this; }
   setDescription(value) { this.data.description = String(value); return this; }
   setColor(value) { this.data.color = value; return this; }
@@ -101,10 +101,7 @@ export class ActionRowBuilder {
   toJSON() { return structuredClone(this.data); }
 }
 
-/**
- * Discord.js-shaped client facade. It only works with an explicitly supplied
- * Bridge driver; this package does not guess platform endpoints or credentials.
- */
+/** Discord.js-shaped facade over an explicitly supplied destination driver. */
 export class Client extends EventEmitter {
   constructor(options = {}) {
     super();
@@ -120,6 +117,10 @@ export class Client extends EventEmitter {
     this.guilds = { cache: new Collection() };
     this.channels = { cache: new Collection() };
     this.users = { cache: new Collection() };
+    this.application = { commands: {
+      set: commands => this._request("commands.sync", { commands: normalizePayload(commands) }),
+      fetch: () => this._request("commands.fetch", {})
+    } };
   }
 
   isReady() { return Boolean(this.readyAt) && !this.destroyed; }
@@ -135,12 +136,8 @@ export class Client extends EventEmitter {
       emit: (eventName, ...args) => this._receive(eventName, ...args)
     });
     if (result?.user) this.user = result.user;
-    if (Array.isArray(result?.guilds)) {
-      for (const guild of result.guilds) this._cacheGuild(guild);
-    }
-    if (Array.isArray(result?.channels)) {
-      for (const channel of result.channels) this._cacheChannel(channel);
-    }
+    if (Array.isArray(result?.guilds)) for (const guild of result.guilds) this._cacheGuild(guild);
+    if (Array.isArray(result?.channels)) for (const channel of result.channels) this._cacheChannel(channel);
     if (result?.ready === true && !this.readyAt) {
       this.readyAt = new Date();
       this.emit(Events.ClientReady, this);
@@ -181,25 +178,24 @@ export class Client extends EventEmitter {
       this.emit(event, args[0] ?? this);
       return;
     }
-
     if (event === Events.MessageCreate && args[0] && !(args[0] instanceof BridgeMessage)) {
       const message = new BridgeMessage(this, args[0]);
       this._cacheChannel(message.channel);
       this.emit(event, message);
       return;
     }
-
-    if ([Events.ChannelCreate, Events.ChannelUpdate].includes(event) && args[0]) {
-      const channel = this._cacheChannel(args[0]);
-      this.emit(event, channel);
+    if (event === Events.InteractionCreate && args[0] && !(args[0] instanceof BridgeInteraction)) {
+      this.emit(event, new BridgeInteraction(this, args[0]));
       return;
     }
-
-    if (event === Events.GuildCreate && args[0]) {
+    if ([Events.ChannelCreate, Events.ChannelUpdate].includes(event) && args[0]) {
+      this.emit(event, this._cacheChannel(args[0]));
+      return;
+    }
+    if ([Events.GuildCreate, Events.GuildUpdate].includes(event) && args[0]) {
       this.emit(event, this._cacheGuild(args[0]));
       return;
     }
-
     this.emit(event, ...args);
   }
 
