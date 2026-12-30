@@ -13,6 +13,7 @@ from .discord_compat import (
     configure_logging,
 )
 from .adapter import BridgeAdapter, EventDeduplicator
+from .universal import AttachmentTransferError, AttachmentTransferManager, create_universal_bridge, create_bridge_config, install_bridge_scaffold
 from .messages import discord_message_to_matador_cards, matador_message_to_discord_payload
 from .permissions import (
     translate_discord_permissions,
@@ -43,6 +44,11 @@ __all__ = [
     "configure_logging",
     "BridgeAdapter",
     "EventDeduplicator",
+    "AttachmentTransferError",
+    "AttachmentTransferManager",
+    "create_universal_bridge",
+    "create_bridge_config",
+    "install_bridge_scaffold",
     "discord_message_to_matador_cards",
     "matador_message_to_discord_payload",
     "validate_envelope",
