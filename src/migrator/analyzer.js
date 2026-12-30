@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const SKIP_DIRS = new Set([
-  ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build",
+  ".git", ".hg", ".svn", "node_modules", "vendor", "dist", "build", ".bixie-bridge-backups",
   "coverage", ".next", ".nuxt", ".cache", "__pycache__", ".venv", "venv",
   ".tox", ".mypy_cache", ".pytest_cache"
 ]);
