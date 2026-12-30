@@ -6,8 +6,8 @@ const FRAMEWORKS = [
   { id: "discord.js", name: "discord.js", language: "JavaScript / TypeScript", packages: ["discord.js"], source: /(?:from\s*["']discord\.js(?:\/[^"']*)?["']|require\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\)|import\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\))/, runtime: "partial", note: "Bridge has an initial discord.js-shaped JavaScript facade; API coverage is limited." },
   { id: "eris", name: "Eris", language: "JavaScript", packages: ["eris"], source: /(?:from\s*["']eris["']|require\s*\(\s*["']eris["']\s*\))/, runtime: "planned", note: "Recognised for preflight only; an Eris facade is not implemented." },
   { id: "discordeno", name: "Discordeno", language: "TypeScript", packages: ["discordeno"], source: /(?:from\s*["']@?discordeno(?:\/[^"']*)?["']|require\s*\(\s*["']@?discordeno(?:\/[^"']*)?["']\s*\))/, runtime: "planned", note: "Recognised for preflight only; a Discordeno facade is not implemented." },
-  { id: "discord.py", name: "discord.py", language: "Python", packages: ["discord.py"], source: /(?:^|\n)\s*(?:from\s+discord(?:\.[\w.]+)?\s+import|import\s+discord\b)/m, runtime: "planned", note: "The Python discord.py-compatible runtime is not implemented yet." },
-  { id: "py-cord", name: "Pycord", language: "Python", packages: ["py-cord", "py_cord"], source: /(?:^|\n)\s*(?:from\s+discord(?:\.[\w.]+)?\s+import|import\s+discord\b)/m, runtime: "planned", note: "Pycord shares the discord import namespace with discord.py; dependency metadata is needed to distinguish them." },
+  { id: "discord.py", name: "discord.py", language: "Python", packages: ["discord.py"], source: /(?:^|\n)\s*(?:from\s+discord(?:\.[\w.]+)?\s+import|import\s+discord\b)/m, runtime: "partial", note: "Bridge provides an initial Python facade for Client, prefix commands, message events and simple embeds; most discord.py APIs remain unsupported." },
+  { id: "py-cord", name: "Pycord", language: "Python", packages: ["py-cord", "py_cord"], source: /(?:^|\n)\s*(?:from\s+discord(?:\.[\w.]+)?\s+import|import\s+discord\b)/m, runtime: "partial", note: "Bridge provides an initial shared Python facade for basic Client, prefix commands, message events and simple embeds; Pycord-specific APIs remain unsupported." },
   { id: "nextcord", name: "Nextcord", language: "Python", packages: ["nextcord"], source: /(?:^|\n)\s*(?:from\s+nextcord(?:\.[\w.]+)?\s+import|import\s+nextcord\b)/m, runtime: "planned", note: "Recognised for preflight only; a Nextcord facade is not implemented." },
   { id: "disnake", name: "Disnake", language: "Python", packages: ["disnake"], source: /(?:^|\n)\s*(?:from\s+disnake(?:\.[\w.]+)?\s+import|import\s+disnake\b)/m, runtime: "planned", note: "Recognised for preflight only; a Disnake facade is not implemented." },
   { id: "hikari", name: "Hikari", language: "Python", packages: ["hikari"], source: /(?:^|\n)\s*(?:from\s+hikari(?:\.[\w.]+)?\s+import|import\s+hikari\b)/m, runtime: "planned", note: "Hikari has a different event and command model and needs a dedicated facade." },
@@ -48,7 +48,6 @@ export function detectFrameworks(sources = [], manifests = {}) {
 
     if (framework.id === "discord.py") {
       const fromDependency = packagePresent(framework.packages, pythonDeps);
-      const pyCordDependency = packagePresent(["py-cord", "py_cord"], pythonDeps);
       detected = fromDependency;
       detectedBy = fromDependency ? "dependency" : null;
     } else if (framework.id === "py-cord") {
@@ -77,7 +76,7 @@ export function detectFrameworks(sources = [], manifests = {}) {
       id: "discord-python-unknown",
       name: "discord import (discord.py / Pycord family)",
       language: "Python",
-      runtime: "planned",
+      runtime: "partial",
       detected_by: "ambiguous_discord_import",
       note: "The source imports discord, but no dependency identifies whether it uses discord.py or Pycord."
     });
