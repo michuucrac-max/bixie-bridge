@@ -565,12 +565,13 @@ class Bot(Client):
 
     @staticmethod
     def _convert(value: str, annotation: Any) -> Any:
-        if annotation in (inspect.Parameter.empty, str):
+        annotation_name = annotation if isinstance(annotation, str) else getattr(annotation, "__name__", None)
+        if annotation in (inspect.Parameter.empty, str) or annotation_name == "str":
             return value
-        if annotation is int:
+        if annotation is int or annotation_name == "int":
             return int(value)
-        if annotation is float:
+        if annotation is float or annotation_name == "float":
             return float(value)
-        if annotation is bool:
+        if annotation is bool or annotation_name == "bool":
             return value.casefold() in {"1", "true", "yes", "on"}
         return value
