@@ -1,7 +1,7 @@
 {
   "name": "bixie-bridge",
   "version": "0.4.0",
-  "description": "Open-source bot portability and API compatibility toolkit for Discord and Matador",
+  "description": "Open-source universal bot portability and file-transfer toolkit",
   "type": "module",
   "main": "src/index.js",
   "bin": {
@@ -62,6 +62,8 @@
     "discord",
     "matador",
     "bridge",
+    "universal",
+    "file-transfer",
     "bot-migration",
     "compatibility",
     "adapter",
