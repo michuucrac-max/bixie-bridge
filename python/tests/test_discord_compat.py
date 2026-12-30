@@ -240,7 +240,14 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_cogs_register_prefix_commands_and_listeners(self):
-        bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", _native_factory=factory)
         events = []
         cog = None
 
