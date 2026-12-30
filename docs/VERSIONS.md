@@ -8,8 +8,8 @@ This file tracks the versions that Bixie Bridge itself runs and tests against. S
 
 | Component | Version or range | Notes |
 | --- | --- | --- |
-| Bixie Bridge (npm) | 0.3.0 | Source version; not published to npm by this change |
-| Bixie Bridge (PyPI) | 0.3.0 | Source version; not published to PyPI by this change |
+| Bixie Bridge (npm) | 0.4.0 | Source version; not published to npm by this change |
+| Bixie Bridge (PyPI) | 0.4.0 | Source version; not published to PyPI by this change |
 | `ws` | `^8.23.4` | Optional JavaScript Gateway transport |
 | `matador-chat` | `>=0.5.0,<0.6.0` | Optional Python destination SDK; keep within the verified 0.5.x API line |
 
