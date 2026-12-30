@@ -4,9 +4,10 @@ import path from "node:path";
 import { analyzeProject, formatAnalysisReport } from "./migrator/analyzer.js";
 import { applyDiscordToMatadorMigration } from "./migrator/apply.js";
 import { diagnoseProject, formatDiagnosticReport } from "./core/diagnostics.js";
+import { installBridgeScaffold } from "./universal.js";
 
 function parseArgs(args) {
-  const options = { command: args[0] || "help", projectPath: process.cwd(), json: false, reportPath: null };
+  const options = { command: args[0] || "help", projectPath: process.cwd(), json: false, reportPath: null, language: "javascript", force: false };
   for (let index = 1; index < args.length; index += 1) {
     const value = args[index];
     if (value === "--from") options.from = args[++index];
@@ -14,6 +15,8 @@ function parseArgs(args) {
     else if (value === "--json") options.json = true;
     else if (value === "--apply") options.apply = true;
     else if (value === "--report") options.reportPath = args[++index];
+    else if (value === "--language") options.language = args[++index];
+    else if (value === "--force") options.force = true;
     else if (!value.startsWith("-")) options.projectPath = value;
     else throw new TypeError("Unknown option: " + value);
   }
@@ -25,10 +28,12 @@ function printHelp() {
     "Bixie Bridge",
     "",
     "Commands:",
+    "  bixie-bridge install [project] [--from platform] [--to platform] [--language javascript|python|both] [--force]",
     "  bixie-bridge inspect [project] [--json] [--report file]",
     "  bixie-bridge doctor [project] [--json] [--report file]",
     "  bixie-bridge migrate --from discord|matador --to discord|matador [project] [--apply] [--json] [--report file]",
     "",
+    "install creates a separate config manifest and bridge entry file without overwriting existing files.",
     "Without --apply, migrate runs a read-only compatibility preflight.",
     "doctor runs offline project checks; it cannot inspect a running bot or Gateway.",
     "With --apply, the first supported Discord.js -> Matator preparation is applied",
@@ -43,8 +48,22 @@ async function main() {
     printHelp();
     return;
   }
-  if (!["inspect", "migrate", "doctor"].includes(options.command)) {
+  if (!["install", "inspect", "migrate", "doctor"].includes(options.command)) {
     throw new TypeError("Unknown command: " + options.command);
+  }
+
+  if (options.command === "install") {
+    const result = await installBridgeScaffold(options.projectPath, {
+      language: options.language,
+      sourcePlatform: options.from || "discord",
+      targetPlatform: options.to || "matador",
+      force: options.force
+    });
+    process.stdout.write("Bixie Bridge scaffold ready in " + result.project + "\n");
+    for (const file of result.created) process.stdout.write("  created " + file + "\n");
+    for (const file of result.skipped) process.stdout.write("  kept existing " + file + "\n");
+    process.stdout.write("Connect the generated entry file by passing native source/target drivers to createBridge().\n");
+    return;
   }
 
   if (options.apply && options.command !== "migrate") {
