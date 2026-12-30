@@ -25,13 +25,13 @@ Never paste registry tokens into chat, source files, workflow YAML or commits. T
 
 ## Release procedure
 
-The manifests currently use version `0.3.0`. The `release.yml` workflow runs only for tags matching `v*`, checks that the tag matches both manifests, runs tests, and publishes the JavaScript package and Python wheel/source archive.
+The manifests currently use version `0.4.0`. The `release.yml` workflow runs only for tags matching `v*`, checks that the tag matches both manifests, runs tests, and publishes the JavaScript package and Python wheel/source archive.
 
 After the first-time setup is complete, create and push a tag matching the manifests, for example:
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 Do not create the tag until registry names, publisher settings and the npm bootstrap credential are ready. Package versions are immutable; publish a new version for every change.
