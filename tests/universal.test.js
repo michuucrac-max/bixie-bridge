@@ -43,7 +43,7 @@ test("rejects unsafe filenames, over-limit bytes and missing stream consumption"
     maxFileSizeBytes: 8,
     maxTotalBytes: 16
   });
-  await assert.rejects(manager.transferMany([{ filename: "../secret.txt" }]), /unsafe/);
+  await assert.rejects(manager.transferMany([{ filename: "../secret.txt" }]), /path separators/);
   await assert.rejects(manager.transferMany([{ filename: "large.bin" }]), /exceeds configured limits/);
   const unconsumed = new AttachmentTransferManager({
     download: async () => Buffer.from("file"),
