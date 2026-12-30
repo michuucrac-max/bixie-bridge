@@ -1,9 +1,7 @@
-import { validateEnvelope } from "../core/envelope.js";
+import { validateEnvelope, isPlatformId } from "../core/envelope.js";
 import { EventDeduplicator } from "../core/deduplicator.js";
 import { KeyedTaskQueue } from "../core/task-queue.js";
 import { createDiagnosticReport } from "../core/diagnostics.js";
-
-const PLATFORMS = new Set(["discord", "matador"]);
 
 function validateReference(ref, targetPlatform, resourceType) {
   if (!ref || typeof ref !== "object") {
@@ -58,7 +56,7 @@ export class BridgeAdapter {
     deduplicator = new EventDeduplicator(),
     queue = new KeyedTaskQueue()
   } = {}) {
-    if (!PLATFORMS.has(sourcePlatform) || !PLATFORMS.has(targetPlatform) || sourcePlatform === targetPlatform) {
+    if (!isPlatformId(sourcePlatform) || !isPlatformId(targetPlatform) || sourcePlatform === targetPlatform) {
       throw new TypeError("BridgeAdapter requires different sourcePlatform and targetPlatform values.");
     }
     for (const [name, callback] of Object.entries({ resolveTarget, translate, deliver })) {
