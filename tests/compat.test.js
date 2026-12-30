@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   ActionRowBuilder,
   ButtonBuilder,
+  BridgeInteraction,
   Client,
   Collection,
   EmbedBuilder,
@@ -48,6 +49,93 @@ test("CallbackDriver connects, forwards events and dispatches operations", async
   await client.destroy();
   assert.equal(operations[1], "disconnect");
   assert.equal(client.isReady(), false);
+});
+
+test("connect-time events can immediately call the connected driver", async () => {
+  let handled;
+  const driver = new CallbackDriver({
+    platform: "matador",
+    capabilities: ["messages.create"],
+    connect: async ({ emit }) => {
+      emit("messageCreate", {
+        id: "startup-message",
+        channel_id: "channel-startup",
+        content: "ready",
+        channel: { id: "channel-startup" }
+      });
+    },
+    request: async operation => {
+      handled = operation;
+      return { id: "reply-created" };
+    }
+  });
+  const client = new Client({ driver });
+  client.on("messageCreate", message => message.reply("startup reply"));
+  await client.login("token");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(handled, "messages.create");
+  await client.destroy();
+});
+
+test("interaction facade reads options and routes reply lifecycle", async () => {
+  const calls = [];
+  const driver = new CallbackDriver({
+    platform: "matador",
+    capabilities: [
+      "interactions.reply",
+      "interactions.defer",
+      "interactions.edit_reply",
+      "interactions.follow_up"
+    ],
+    connect: async () => {},
+    request: async (operation, payload) => {
+      calls.push({ operation, payload });
+      return { accepted: true };
+    }
+  });
+  const client = new Client({ driver });
+  let interaction;
+  client.on(Events.InteractionCreate, value => { interaction = value; });
+  await client.login("token");
+
+  client._receive(Events.InteractionCreate, {
+    id: "interaction-1",
+    type: 2,
+    command_name: "greet",
+    channel_id: "channel-1",
+    options: [{ name: "name", type: "string", value: "Bixie" }]
+  });
+
+  assert.ok(interaction instanceof BridgeInteraction);
+  assert.equal(interaction.isChatInputCommand(), true);
+  assert.equal(interaction.commandName, "greet");
+  assert.equal(interaction.options.getString("name"), "Bixie");
+  await interaction.deferReply({ ephemeral: true });
+  await interaction.editReply({ content: "Hello Bixie" });
+  await interaction.followUp({ content: "Done" });
+  assert.deepEqual(calls.map(call => call.operation), [
+    "interactions.defer",
+    "interactions.edit_reply",
+    "interactions.follow_up"
+  ]);
+  assert.equal(interaction.deferred, true);
+  assert.equal(interaction.replied, true);
+  await client.destroy();
+});
+
+test("declared capabilities reject operations that the driver does not support", async () => {
+  const driver = new CallbackDriver({
+    platform: "matador",
+    capabilities: ["messages.create"],
+    connect: async () => {},
+    request: async () => ({})
+  });
+  await driver.connect({});
+  await assert.rejects(
+    driver.request("channels.delete", { channelId: "channel-1" }),
+    /does not declare support/
+  );
+  await driver.disconnect();
 });
 
 test("compatibility builders return plain serializable payloads", () => {
