@@ -16,7 +16,7 @@ Bridge should reduce porting work; it cannot make two platforms identical or pro
 
 ## Current development milestone
 
-The current 0.2.0 source includes:
+The current 0.3.0 source includes:
 
 - A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
@@ -81,7 +81,7 @@ After the npm package is published, a JavaScript project that imports from the m
 ~~~json
 {
   "dependencies": {
-    "discord.js": "npm:bixie-bridge@0.2.0"
+    "discord.js": "npm:bixie-bridge@0.3.0"
   }
 }
 ~~~
@@ -90,7 +90,7 @@ Set the target and a disposable test server in the environment:
 
 ~~~env
 BIXIE_BRIDGE_TARGET=matador
-MATADOR_TEST_SERVER_ID=your-test-server-id
+MATADOR_TEST_SERVER_IDS=server-id-one,server-id-two
 ~~~
 
 The environment variable already passed to `client.login(...)` must now contain the Matador bot token. Its name in your original code can stay the same; only the secret value changes.
@@ -127,7 +127,7 @@ The driver connects to the Matador Gateway, sends periodic Gateway heartbeats an
 
 **The alias only preserves imports from the package entry points Bridge implements.** Imports from `@discordjs/*`, Discord REST helpers, voice packages, or unimplemented discord.js modules still need adaptation. This is an early compatibility facade, not the full discord.js SDK.
 
-**Command safety:** Matador command registration replaces the app's entire command list. Bridge blocks global command replacement unless `allowGlobalCommands: true` is explicitly configured. Set `testServerId` during development; do not use a production server as a test target.
+**Command safety:** Bridge reads the existing command list, checks every requested server scope, then creates only missing commands with Matador's individual POST endpoint. It never calls the whole-list replacement endpoint and never deletes or overwrites an existing command. A conflicting name or definition stops the complete preflight before any writes. Use `MATADOR_TEST_SERVER_IDS` (comma-separated) or the legacy `MATADOR_TEST_SERVER_ID`; global command creation remains disabled unless `BIXIE_BRIDGE_ALLOW_GLOBAL_COMMANDS=true` is explicitly set.
 
 The Matador reference implementation and API description are community-maintained and may change. The driver is an independent integration, not an official Matador SDK or endorsement.
 
@@ -175,14 +175,19 @@ This is an early subset, not full API compatibility. Cogs, prefix-command decora
 
 ### Python slash commands
 
-A limited `discord.app_commands` surface supports flat slash commands, string/number/boolean options, optional parameters, basic choices and interaction replies. Register them in `setup_hook` so Bridge creates them before the gateway connects:
+A limited `discord.app_commands` surface supports flat slash commands, string/number/boolean options, optional parameters, basic choices and interaction replies. Register them in `setup_hook` so Bridge creates them before the gateway connects. The same command set can be created in several explicit servers:
 
 ~~~python
 from discord import app_commands
 
 class MyBot(commands.Bot):
     async def setup_hook(self):
-        await self.tree.sync(guild=discord.Object(id=TEST_SERVER_ID))
+        await self.tree.sync()
+
+bot = MyBot(
+    command_prefix="!",
+    test_servers=["server-id-one", "server-id-two"],
+)
 
 @bot.tree.command(name="hello", description="Say hello")
 @app_commands.describe(name="Who to greet")
@@ -190,9 +195,23 @@ async def hello(interaction: discord.Interaction, name: str):
     await interaction.response.send_message(f"Hello, {name}!")
 ~~~
 
-For safety, slash-command sync requires an explicit `test_server` or `MATADOR_TEST_SERVER_ID`. Bridge creates missing commands one at a time. It does not call Matador's whole-list replacement endpoint, delete existing commands or overwrite a conflicting command. A conflict stops sync and must be resolved manually. Syncing after the connection starts is not supported yet.
+For safety, slash-command sync requires an explicit allow-list: `test_servers=[...]`, `test_server=...`, `MATADOR_TEST_SERVER_IDS` or `MATADOR_TEST_SERVER_ID`. The Bridge extension `tree.sync(guilds=[...])` can choose a subset of that allow-list. Bridge checks all requested servers before creating anything, adds missing commands individually and does not replace, delete or overwrite commands. A conflict must be resolved manually. Syncing after the connection starts is not supported yet.
 
 See [discordpy-app-commands.py](examples/discordpy-app-commands.py).
+
+### Multiple servers and sharding
+
+A single Matador bot connection can serve every server it has joined. Bridge keeps the server IDs attached to messages, channels and interactions, and exposes the guild list/cache per running connection. For large deployments, the Python facade forwards Matador's native sharding option:
+
+~~~python
+bot = commands.Bot(
+    command_prefix="!",
+    test_servers=["server-id-one", "server-id-two"],
+    shard=(0, 4),
+)
+~~~
+
+Run one process for each shard index, using the same total shard count. Only shard 0 may run Bridge's application-command sync; the other shards serve their own Gateway partition. Each shard has only its own server cache. Keep the server allow-list and bot token in your deployment configuration, not in source control.
 
 ### Cogs and extensions
 
