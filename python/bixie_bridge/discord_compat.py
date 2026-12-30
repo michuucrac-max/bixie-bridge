@@ -830,7 +830,7 @@ class Client:
                 )
 
         self._register_app_command_handlers(tree)
-        if self.auto_discover_servers and not self._ready.is_set():
+        if self.auto_discover_servers and not explicit_scope and not self._ready.is_set():
             self._pending_app_command_tree = tree
             self.logger.info(
                 "Queued slash-command sync until READY so Bridge can discover every joined server."
