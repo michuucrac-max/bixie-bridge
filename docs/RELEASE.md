@@ -17,7 +17,7 @@ Before creating a release tag:
 2. Confirm that `bixie-bridge` is available on npm and PyPI. If either name is taken, stop and choose a distinct package name in both manifests before publishing.
 3. Create GitHub Actions environments named `npm` and `pypi`, restricted to trusted maintainers.
 4. Configure PyPI Trusted Publishing with owner `michuucrac-max`, repository `bixie-bridge`, workflow `release.yml`, and environment `pypi`. For a new PyPI project, create a pending publisher first.
-5. For the initial npm publication, create a narrowly scoped granular npm token and store it as the `NPM_TOKEN` secret in the `npm` GitHub environment. After the first successful publication, configure npm Trusted Publishing for `michuucrac-max/bixie-bridge`, workflow `release.yml`, environment `npm`, then delete `NPM_TOKEN`.
+5. For the initial npm publication, create a narrowly scoped granular npm token and store it as the `NPM_TOKEN` secret in the `npm` GitHub environment. After the first successful publication, configure npm Trusted Publishing for `michuucrac-max/bixie-bridge`, workflow `release.yml`, environment `npm`, allow direct `npm publish`, then delete `NPM_TOKEN`. npm Trusted Publishing requires npm CLI 11.5.1+ and Node 22.14.0+; the release workflow pins Node 22.24.0 and installs npm 11.5.1.
 
 Never paste registry tokens into chat, source files, workflow YAML or commits. The workflow uses short-lived OIDC authentication for npm after the bootstrap release and for PyPI.
 
