@@ -67,7 +67,9 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | Message objects | Author, channel, guild, reply, edit and delete | Partial |
 | Embeds | Title, description, colour and simple fields to Matador cards | Partial |
 | Intents | Familiar object and names only; Matador's portal permissions are configured separately | Limited |
-| Slash commands / app_commands | Not implemented | Unsupported |
+| Flat slash commands / app_commands | `tree.command`, `tree.add_command`, basic typed options and `tree.sync(guild=...)` | Partial |
+| Interaction responses | Initial reply, defer, edit original response, delete original response, public follow-up | Partial |
+| Context menus, command groups and autocomplete | Not implemented | Unsupported |
 | Cogs / extensions / tasks | Not implemented | Unsupported |
 | Views, buttons, select menus and modals | Not implemented | Unsupported |
 | Attachments, voice, webhooks, permission overwrites | Not implemented by this facade | Unsupported |
@@ -76,7 +78,7 @@ The Python facade imports under the familiar `discord` and `discord.ext.commands
 
 From a repository checkout, install the optional Matador driver with `python -m pip install ".[matador]"`. Once the PyPI release exists, use `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
 
-This facade does not register slash commands or replace the Matador command list. It handles the supported prefix-command subset from message events. Always test in a disposable Matador server first.
+Slash-command registration requires an explicit test server. Bridge calls the Matador create-command endpoint for missing commands individually; it never calls the whole-list replacement endpoint. Existing conflicting commands are left untouched and cause sync to stop. Always test in a disposable Matador server first.
 
 ## Driver safeguards
 
