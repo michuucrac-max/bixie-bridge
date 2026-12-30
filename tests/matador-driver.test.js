@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { MatadorDriver } from "../src/drivers/matador.js";
+import { Client, GatewayIntentBits } from "../src/compat/index.js";
 
 class FakeWebSocket extends EventEmitter {
   static instances = [];
@@ -195,4 +196,32 @@ test("MatadorDriver authenticates interaction replies with the interaction token
   assert.equal(new URL(request.url).pathname, "/api/v1/interactions/interaction-1/interaction-secret");
   assert.deepEqual(JSON.parse(request.init.body), { content: "Hello", private: true });
   await driver.disconnect();
+});
+
+
+test("READY handlers can immediately call the Matador driver", async () => {
+  const requests = [];
+  const driver = new MatadorDriver({
+    testServerId: "server-1",
+    WebSocketImpl: FakeWebSocket,
+    fetchImpl: async (url, init) => {
+      requests.push({ url: String(url), init });
+      if (String(url).endsWith("/bot")) return response({ id: "app-1" });
+      return response([]);
+    }
+  });
+  const client = new Client({
+    driver,
+    intents: [GatewayIntentBits.Guilds]
+  });
+  let registration;
+  client.once("ready", () => {
+    registration = client.application.commands.set([
+      { name: "ping", description: "Ping the bot", options: [] }
+    ]);
+  });
+  await client.login("token");
+  await registration;
+  assert.ok(requests.some(item => new URL(item.url).pathname === "/api/v1/apps/app-1/commands"));
+  await client.destroy();
 });
