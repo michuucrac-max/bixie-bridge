@@ -9,7 +9,7 @@ This distinction matters: detecting a dependency or import is not proof that Bri
 | Language | SDKs | Current state |
 | --- | --- | --- |
 | JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js has an initial partial facade. Eris and Discordeno are detected for preflight only. |
-| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | Detected for preflight only. Python runtime work starts with the discord.py / Pycord family. |
+| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | Initial partial facade for discord.py / Pycord: Client, prefix Bot, message events, simple messages and embeds. Nextcord, Disnake, Hikari and Interactions.py remain preflight-only. |
 | Java / Kotlin | JDA, Discord4J | Detected for preflight only. |
 | C# | Discord.Net, DSharpPlus | Detected for preflight only. |
 | Go | DiscordGo | Detected for preflight only. |
@@ -19,7 +19,7 @@ This distinction matters: detecting a dependency or import is not proof that Bri
 
 ## Planned implementation order
 
-1. **Python shared family:** discord.py and Pycord first. They share the top-level `discord` import namespace, so the installed distribution must be determined from project dependency metadata. Nextcord and Disnake have similar concepts but different package namespaces and version-specific behavior; they need explicit compatibility profiles rather than blind import renames.
+1. **Python shared family:** expand the initial discord.py / Pycord facade beyond Client, prefix commands, messages and simple embeds. They share the top-level `discord` import namespace, so the installed distribution must be determined from project dependency metadata. Nextcord and Disnake have similar concepts but different package namespaces and version-specific behavior; they need explicit compatibility profiles rather than blind import renames.
 2. **Python distinct models:** Hikari and Interactions.py. These have different event, command and interaction APIs and must be adapted deliberately.
 3. **JavaScript alternatives:** Eris and Discordeno, each through a separate source facade. The existing discord.js facade remains independent.
 4. **JVM and .NET:** JDA, Discord4J, Discord.Net and DSharpPlus.
@@ -39,4 +39,4 @@ The first goal for every source adapter is a small, tested common surface: clien
 
 ## Current destination scope
 
-The current repository contains an early-alpha JavaScript Matador driver and a callback driver contract. It does not yet contain a production-ready native Discord destination driver or Python, JVM, .NET, Go, Rust, PHP or Lua runtimes. See [COMPATIBILITY.md](COMPATIBILITY.md) for the exact runtime matrix.
+The current repository contains an early-alpha JavaScript Matador driver, an initial Python discord.py / Pycord-shaped facade for Matador, and a callback driver contract. The Python facade is incomplete. It does not yet contain a production-ready native Discord destination driver or JVM, .NET, Go, Rust, PHP or Lua runtimes. See [COMPATIBILITY.md](COMPATIBILITY.md) for the exact runtime matrix.
