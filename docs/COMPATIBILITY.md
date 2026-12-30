@@ -1,60 +1,87 @@
 # Compatibility matrix
 
-This matrix describes the current Bridge v1 conversion layer. A mapping does not mean a live host adapter has already been connected to a production bot. Platform API calls, ID lookup and delivery remain host responsibilities.
+This document separates the existing data translators from the newer bot portability runtime. A field converter does not automatically mean a complete event handler, command system or production driver exists.
 
-## Roles
+## Migration runtime status
+
+| Area | Current status | Notes |
+| --- | --- | --- |
+| Project inspection CLI | Available | Read-only scan of supported source files and dependency manifests |
+| Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
+| JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, simple builders |
+| Callback driver contract | Available | Connect, disconnect and operation callbacks; no production Matador driver yet |
+| Matador Python compatibility facade | Not implemented | Planned reverse-direction runtime |
+| Production Discord destination driver | Not implemented | Requires native SDK integration and end-to-end testing |
+| Production Matador destination driver | Not implemented | Requires native SDK/API integration and end-to-end testing |
+| Automatic source rewriting | Not implemented | Future codemods must be opt-in and limited to mechanical changes |
+
+## Runtime API coverage
+
+| API area | Current facade | Status |
+| --- | --- | --- |
+| Client construction and login lifecycle | Client with explicit driver | Partial |
+| Client ready and message event dispatch | Basic normalized events | Partial |
+| Collection cache helpers | Collection | Partial |
+| Text message send/reply/edit/delete | Driver operation contract and message wrapper | Partial |
+| Channel fetch/create/update/delete | Basic wrappers and driver operation contract | Partial |
+| Guild fetch and basic channel/role creation | Basic wrappers and driver operation contract | Partial |
+| Simple embeds | Title, description, colour, URL, timestamp, author, footer, image, thumbnail and fields | Partial |
+| Buttons and action rows | Basic JSON builders only | Review required; destination support is not implemented |
+| Slash command registration and interaction lifecycle | Not implemented in the facade | Not supported yet |
+| Voice, audio and stage sessions | Not implemented | Unsupported |
+| Webhooks | Not implemented | Unsupported |
+| Full permissions and overwrite semantics | Translator exists, runtime integration incomplete | Review required |
+
+The facade and driver contract are not a drop-in replacement for every discord.js class or method.
+
+## Existing data translators
+
+### Roles
 
 | Discord field | Matador field | Notes |
 | --- | --- | --- |
-| `name` | `name` | Bounded by a platform-safe name limit. |
-| `permissions` | `permissions` | Explicit bit table; unmapped bits are returned in metadata. |
-| `color` | `color` | Decimal RGB becomes a six-digit hexadecimal colour. |
-| `hoist` | `hoist` | Boolean mapping. |
-| `mentionable` | `mentionable` | Boolean mapping. |
-| `position` | Separate reorder operation | Metadata only; it is not a role-create field. |
-| `managed` | No equivalent | Managed Discord roles are platform-owned and must not be created as ordinary Matador roles. |
+| name | name | Bounded by a platform-safe name limit. |
+| permissions | permissions | Explicit bit table; unmapped bits are returned in metadata. |
+| color | color | Decimal RGB becomes a six-digit hexadecimal colour. |
+| hoist | hoist | Boolean mapping. |
+| mentionable | mentionable | Boolean mapping. |
+| position | Separate reorder operation | Metadata only; not a role-create field. |
+| managed | No equivalent | Managed Discord roles are platform-owned. |
 
-Both JavaScript and Python runtimes expose role conversion functions.
-
-## Channel kinds
+### Channel kinds
 
 | Discord channel type | Matador kind | Status |
 | ---: | --- | --- |
-| 0 — text | `text` | Supported kind conversion |
-| 2 — voice | `voice` | Supported kind conversion |
-| 4 — category | `category` | Supported kind conversion |
-| 5 — announcement | `announcement` | Supported kind conversion |
-| 13 — stage | `stage` | Supported kind conversion |
-| 15 — forum | `forum` | Converted to forum |
-| 16 — media | `forum` | Downgraded to forum; media-specific settings are not preserved |
+| 0 — text | text | Supported kind conversion |
+| 2 — voice | voice | Supported kind conversion |
+| 4 — category | category | Supported kind conversion |
+| 5 — announcement | announcement | Supported kind conversion |
+| 13 — stage | stage | Supported kind conversion |
+| 15 — forum | forum | Converted to forum |
+| 16 — media | forum | Downgraded; media-specific settings are not preserved |
 | Other | — | Unsupported |
 
-Channel-create payloads currently contain the channel name and kind. Parent/category IDs and positions are metadata until the host adapter resolves linked destination IDs and invokes the platform's reorder operation. Topics, slow mode, per-channel limits and platform-specific settings are not silently fabricated.
+Channel-create payloads currently contain the channel name and kind. Parent IDs, position, topics, slow mode and platform-specific settings require additional destination operations.
 
-Both runtimes expose channel conversion functions.
-
-## Messages and cards
+### Messages and cards
 
 | Discord | Matador | Notes |
 | --- | --- | --- |
-| Message text | Card text | Wrapped in a simple card with the author's display name as title. |
-| Embed title | Card title | Up to the supported title limit. |
-| Embed description | Card text | Text is bounded before conversion. |
-| Embed colour | Card colour | RGB integer to hex. |
-| Embed fields | Card fields | Up to 25 simple name/value fields. |
-| Attachments | — | Not copied by the first translator. |
-| Stickers | — | Not copied. |
-| Embed images, video, author/footer icons and URLs | — | Warning returned; no claim of asset transfer. |
-| Matador cards | Discord embeds | Title, text, colour and simple fields only. |
-| Matador components and attachments | — | Warning returned. |
-
-Message translation is available in both JavaScript and Python.
+| Message text | Card text | Basic text conversion |
+| Embed title | Card title | Bounded by supported title length |
+| Embed description | Card text | Bounded before conversion |
+| Embed colour | Card colour | RGB integer to hex |
+| Embed fields | Card fields | Up to 25 simple name/value fields |
+| Attachments and stickers | — | Not copied by the current translator |
+| Embed media and platform metadata | — | Warning returned |
+| Matador cards | Discord embeds | Title, text, colour and simple fields only |
+| Matador components and attachments | — | Warning returned |
 
 ## Permissions
 
-The current table mirrors the explicit mapping used by the Bixie Matator Discord structure importer. It is intentionally conservative. New permissions must be added only after the Matador SDK/API documentation and test-server behaviour confirm an equivalent.
+The permission table is intentionally conservative. Permission bits are not portable by their numeric position. New mappings should be added only after platform documentation and test-server behavior confirm an equivalent.
 
-The shared source is [permissions.v1.json](../python/bixie_bridge/data/permissions.v1.json).
+The shared source is permissions.v1.json.
 
 | Capability | Discord bit | Matador bit |
 | --- | ---: | ---: |
@@ -72,36 +99,21 @@ The shared source is [permissions.v1.json](../python/bixie_bridge/data/permissio
 | Connect | 20 | 20 |
 | Speak | 21 | 21 |
 
-Discord and Matador permission bitfields are decimal strings. Use BigInt in JavaScript and Python integers; do not convert them through floating-point numbers.
+Unmapped bits must be reported; never replace a missing permission with a broader one.
 
-The current mapping intentionally does not map every possible permission. Unmapped bits are returned as warnings. A permission that is not supported on the destination must never be replaced with a broader permission. Matador bit 12 remains unmapped in the current permission translator.
+## Low-level event adapter
 
-## Adapter support
+Both language runtimes retain an SDK-neutral BridgeAdapter that validates envelopes, guards echoes and duplicates, resolves resource IDs, invokes host translators and delegates delivery. It is useful for event exchange between separate running clients but does not perform whole-bot migration.
 
-Both language runtimes include an SDK-neutral `BridgeAdapter` with the same pipeline:
+## Not yet portable automatically
 
-- Validate event envelopes and source platform.
-- Run an optional origin/echo guard.
-- Check persistent and in-memory event de-duplication.
-- Resolve a destination ID through a host callback.
-- Invoke a host-supplied translator and delivery callback.
-- Report unsupported fields.
-- Leave a delivered event in the local de-duplication cache if durable checkpoint saving fails, avoiding an immediate duplicate send.
-
-The host remains responsible for durable checkpoints and reconciliation after a failed storage write.
-
-For `message.created` events, the source resource is a message and the normal target resource is a channel. For message updates/deletions, the host may need to resolve a mapped destination message and its channel.
-
-## Not yet synchronised
-
-The first release does not automatically synchronise:
-- member creation, profile changes or member role assignments;
-- role assignments for users;
-- member-specific channel overwrites;
-- message reactions, threads or message history;
-- voice state, calls or stage sessions;
+- member lifecycle and profile changes;
+- member role assignments and channel permission overwrites;
+- reactions, threads and message history;
+- voice state, calls and stage sessions;
 - moderation actions;
-- webhooks, scheduled events or platform automations;
-- attachment, sticker or media-file binary transfer.
+- webhooks and scheduled events;
+- binary attachment, sticker and media transfer;
+- platform-specific command registration and interaction lifecycles.
 
-Each needs a dedicated identity, permission and failure model before it can be enabled.
+Every capability needs a real destination driver implementation and end-to-end tests before it can be described as supported.
