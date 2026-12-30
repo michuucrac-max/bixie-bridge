@@ -61,6 +61,7 @@ class Button:
             raise ValueError("Disabled buttons are not supported by Matador.")
         if row is not None:
             raise ValueError("Explicit Discord component rows cannot be preserved by Matador.")
+        self._generated_custom_id = custom_id is None and not url
         if url:
             if custom_id is not None or callback is not None or style != ButtonStyle.link:
                 raise ValueError("URL buttons must use link style and cannot have a callback or custom_id.")
