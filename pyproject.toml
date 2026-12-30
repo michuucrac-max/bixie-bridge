@@ -1,15 +1,35 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bixie-bridge"
 version = "0.1.0"
-description = "Embeddable bidirectional Discord and Matador compatibility helpers"
+description = "Open-source, SDK-neutral Discord and Matador compatibility library"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Bixie project contributors" }]
+keywords = ["discord", "matador", "bridge", "adapter", "protocol"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Communications :: Chat",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/michuucrac-max/bixie-bridge"
+Repository = "https://github.com/michuucrac-max/bixie-bridge"
+Issues = "https://github.com/michuucrac-max/bixie-bridge/issues"
 
 [tool.setuptools]
 package-dir = {"" = "python"}
