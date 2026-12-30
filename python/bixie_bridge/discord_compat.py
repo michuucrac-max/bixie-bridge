@@ -650,7 +650,10 @@ class Client:
                 self.logger.exception("Could not register Bridge commands in newly joined server %s.", guild.id)
 
     async def _native_server_update(self, data: dict[str, Any]) -> None:
-        await self._emit("on_guild_update", self._upsert_guild(data))
+        # Matador cache merges partial SERVER_UPDATE events with the existing
+        # server snapshot. Expose that full view to discord.py-shaped handlers.
+        server_data = self._server_data(data.get("id")) or data
+        await self._emit("on_guild_update", self._upsert_guild(server_data))
 
     async def _native_server_remove(self, data: dict[str, Any]) -> None:
         guild_id = str(data.get("id", ""))
