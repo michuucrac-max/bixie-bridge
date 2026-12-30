@@ -1,9 +1,12 @@
 {
   "name": "bixie-bridge",
-  "version": "0.1.0",
-  "description": "Open-source, SDK-neutral Discord and Matador compatibility library",
+  "version": "0.2.0",
+  "description": "Open-source bot portability and API compatibility toolkit for Discord and Matador",
   "type": "module",
   "main": "src/index.js",
+  "bin": {
+    "bixie-bridge": "./src/cli.js"
+  },
   "exports": {
     ".": "./src/index.js",
     "./protocol": "./src/core/envelope.js",
@@ -11,7 +14,11 @@
     "./roles": "./src/translators/roles.js",
     "./channels": "./src/translators/channels.js",
     "./messages": "./src/translators/messages.js",
-    "./adapter": "./src/adapters/router.js"
+    "./adapter": "./src/adapters/router.js",
+    "./discord": "./src/compat/discord.js",
+    "./compat": "./src/compat/index.js",
+    "./driver": "./src/compat/driver.js",
+    "./migrator": "./src/migrator/analyzer.js"
   },
   "files": [
     "src/",
@@ -26,7 +33,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "check": "node --check src/index.js",
+    "check": "node --check src/index.js && node --check src/compat/discord.js && node --check src/migrator/analyzer.js && node --check src/cli.js",
+    "analyze": "node ./src/cli.js inspect .",
     "test": "node --test"
   },
   "license": "MIT",
@@ -42,8 +50,10 @@
     "discord",
     "matador",
     "bridge",
+    "bot-migration",
+    "compatibility",
     "adapter",
-    "protocol",
-    "bot"
+    "discord-js",
+    "portability"
   ]
 }
