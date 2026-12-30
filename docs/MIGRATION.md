@@ -129,7 +129,7 @@ async def ping(ctx):
 bot.run("MATADOR_BOT_TOKEN")
 ~~~
 
-The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings. It also supports a limited flat `app_commands` surface. Configure `test_servers=["server-one", "server-two"]` (or `MATADOR_TEST_SERVER_IDS`) and register slash commands in `setup_hook` with `await self.tree.sync()`. The Bridge-specific `tree.sync(guilds=[...])` extension can sync a subset of that allow-list. Bridge checks all requested server scopes first and then adds only missing commands individually. Test in a disposable server before switching a real bot.
+The token must be a Matador bot token. Enable Matador Message Content access in the developer portal for prefix commands. The facade does not translate Discord intent bitfields into Matador portal settings. It also supports a limited flat `app_commands` surface. Register slash commands in `setup_hook` with `await self.tree.sync()`; without an ID list, Bridge queues synchronization until READY and discovers every server the bot has joined. New servers are synced automatically on SERVER_CREATE. Optional `test_servers=[...]` or `MATADOR_TEST_SERVER_IDS` settings are only needed when you deliberately want to restrict a development run. Bridge checks conflicts and creates missing commands individually. Test in disposable servers before switching a real bot.
 
 ## Recognised source SDKs
 
