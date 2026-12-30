@@ -9,11 +9,34 @@ from __future__ import annotations
 import asyncio
 import importlib
 import inspect
+import logging
 import os
 import shlex
 import sys
 from collections import defaultdict
 from typing import Any, Callable
+
+
+LOGGER = logging.getLogger("bixie_bridge")
+
+
+def configure_logging(level: str | int | None = None, stream: Any = None) -> logging.Logger:
+    """Configure Bridge's dedicated logger without changing the root logger."""
+    configured = level if level is not None else os.environ.get("BIXIE_BRIDGE_LOG_LEVEL", "INFO")
+    if isinstance(configured, str):
+        configured = getattr(logging, configured.upper(), None)
+        if not isinstance(configured, int):
+            raise ValueError("BIXIE_BRIDGE_LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL.")
+    LOGGER.setLevel(configured)
+    if not LOGGER.handlers:
+        handler = logging.StreamHandler(stream or sys.stderr)
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)s [Bixie Bridge] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        ))
+        LOGGER.addHandler(handler)
+    LOGGER.propagate = False
+    return LOGGER
 
 
 class BridgeCompatibilityError(RuntimeError):
@@ -382,11 +405,14 @@ class Client:
         self, *, intents: Intents | None = None, test_server: str | None = None,
         test_servers: list[str] | tuple[str, ...] | set[str] | None = None,
         shard: tuple[int, int] | None = None,
+        log_level: str | int | None = None,
+        log_stream: Any = None,
         _native_factory: Callable[..., Any] | None = None, **options: Any
     ) -> None:
         if options:
             unsupported = ", ".join(sorted(options))
             raise BridgeCompatibilityError("Unsupported Client options: " + unsupported)
+        self.logger = configure_logging(log_level, log_stream)
         self.intents = intents or Intents.default()
 
         configured_servers = test_servers
@@ -410,6 +436,7 @@ class Client:
         if not server_ids and env_single:
             server_ids.append(env_single.strip())
         self.test_servers = tuple(server_ids)
+        self.auto_discover_servers = not bool(self.test_servers)
         self.test_server = (
             str(test_server).strip() if test_server else
             (self.test_servers[0] if len(self.test_servers) == 1 else None)
@@ -435,6 +462,9 @@ class Client:
         self._ready = asyncio.Event()
         self._component_handlers: dict[tuple[str, str], Callable[..., Any]] = {}
         self._registered_app_commands: set[str] = set()
+        self._pending_app_command_tree: Any = None
+        self._last_app_command_tree: Any = None
+        self._command_sync_lock = asyncio.Lock()
 
     async def setup_hook(self) -> None:
         """Runs after the native driver is created and before its connection starts."""
@@ -475,9 +505,14 @@ class Client:
         callback = self._events.get(name)
         callbacks = ([callback] if callback else []) + list(self._listeners.get(name, []))
         for handler in callbacks:
-            result = handler(*args)
-            if inspect.isawaitable(result):
-                await result
+            try:
+                result = handler(*args)
+                if inspect.isawaitable(result):
+                    await result
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.logger.exception("Event handler failed: %s (%s)", name, getattr(handler, "__name__", repr(handler)))
 
     def get_guild(self, guild_id: str | int) -> Guild | None:
         data = self._server_data(guild_id)
@@ -565,6 +600,19 @@ class Client:
             for server in getattr(cache, "servers", {}).values()
         ] if cache is not None else []
         self._ready.set()
+        self.logger.info(
+            "Matador Gateway ready; discovered %d server(s).",
+            len(self.guilds),
+        )
+
+        tree = self._pending_app_command_tree or self._last_app_command_tree
+        if tree is not None and self.shard in (None, (0, self.shard[1])):
+            try:
+                await self._sync_app_commands(tree)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.logger.exception("Automatic slash-command synchronization failed after READY.")
         await self._emit("on_ready")
 
     async def _native_message(self, data: dict[str, Any]) -> None:
@@ -583,14 +631,26 @@ class Client:
         return guild
 
     async def _native_server_join(self, data: dict[str, Any]) -> None:
-        await self._emit("on_guild_join", self._upsert_guild(data))
+        guild = self._upsert_guild(data)
+        self.logger.info("Bot joined server %s (%s).", guild.name, guild.id)
+        await self._emit("on_guild_join", guild)
+        tree = self._last_app_command_tree or self._pending_app_command_tree
+        if self.auto_discover_servers and tree is not None:
+            try:
+                await self._sync_app_commands(tree, guild=guild.id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self.logger.exception("Could not register Bridge commands in newly joined server %s.", guild.id)
 
     async def _native_server_update(self, data: dict[str, Any]) -> None:
         await self._emit("on_guild_update", self._upsert_guild(data))
 
     async def _native_server_remove(self, data: dict[str, Any]) -> None:
         guild_id = str(data.get("id", ""))
+        removed = next((item for item in self.guilds if item.id == guild_id), None)
         self.guilds = [item for item in self.guilds if item.id != guild_id]
+        self.logger.info("Bot left server %s.", guild_id)
         await self._emit("on_guild_remove", Guild(self, dict(data)))
 
     async def _native_channel_create(self, data: dict[str, Any]) -> None:
@@ -697,94 +757,141 @@ class Client:
         return Message(self, dict(result))
 
 
+    def _register_app_command_handlers(self, tree: Any) -> None:
+        native = self._require_native()
+        if not hasattr(native, "_handle"):
+            raise BridgeCompatibilityError("The installed Matador SDK lacks the required command hooks.")
+
+        for app_command in tree.get_commands():
+            command_name = app_command.name
+            if command_name in self._registered_app_commands:
+                continue
+
+            def make_handler(callback: Callable[..., Any]):
+                async def invoke(matador_interaction: Any, **options: Any):
+                    interaction = DiscordInteraction(self, matador_interaction)
+                    result = callback(interaction, **options)
+                    if inspect.isawaitable(result):
+                        await result
+                return invoke
+
+            native._handle("command", command_name)(make_handler(app_command.callback))
+            self._registered_app_commands.add(command_name)
+
     async def _sync_app_commands(
         self, tree: Any, *, guild: Any = None,
         guilds: list[Any] | tuple[Any, ...] | set[Any] | None = None
     ) -> list[Any]:
         if self._native is None:
-            raise RuntimeError("Application commands can only sync during setup_hook, before the bot connects.")
+            raise RuntimeError("Application commands can only sync after the Matador client has been created.")
         if guild is not None and guilds is not None:
             raise BridgeCompatibilityError("Pass either guild or guilds, not both.")
-
         if self.shard is not None and self.shard[0] != 0:
             raise BridgeCompatibilityError(
-                "Only shard 0 may synchronize application commands. Run setup_hook command sync on shard (0, N)."
+                "Only shard 0 may synchronize application commands. Run command sync on shard (0, N)."
             )
 
+        self._last_app_command_tree = tree
+        cache = getattr(self._native, "cache", None)
+        known_servers = {
+            str(server_id)
+            for server_id in getattr(cache, "servers", {}).keys()
+        } if cache is not None else set()
+
+        explicit_scope = guild is not None or guilds is not None
         if guild is not None:
             requested = [str(getattr(guild, "id", guild))]
         elif guilds is not None:
             requested = [str(getattr(item, "id", item)) for item in guilds]
-        else:
+        elif self.test_servers:
             requested = list(self.test_servers)
+        else:
+            requested = sorted(known_servers)
 
-        if not requested or any(not item.strip() for item in requested):
-            raise BridgeCompatibilityError(
-                "Slash-command registration requires explicit test_servers or MATADOR_TEST_SERVER_IDS. "
-                "Bridge will never replace the global Matador command list."
-            )
         if len(set(requested)) != len(requested):
             raise BridgeCompatibilityError("The guilds list contains duplicate server IDs.")
+        if any(not item.strip() for item in requested):
+            raise BridgeCompatibilityError("The server list contains an empty server ID.")
+
         allowed = set(self.test_servers)
-        if not allowed:
-            raise BridgeCompatibilityError(
-                "Configure test_servers, test_server or MATADOR_TEST_SERVER_ID(S) before syncing commands."
+        if allowed:
+            outside = [item for item in requested if item not in allowed]
+            if outside:
+                raise BridgeCompatibilityError(
+                    "Command sync targets servers outside the configured test_servers allow-list: " +
+                    ", ".join(outside)
+                )
+        elif explicit_scope:
+            outside = [item for item in requested if item not in known_servers]
+            if outside:
+                raise BridgeCompatibilityError(
+                    "Bridge can only sync commands to servers currently discovered through the Matador Gateway: " +
+                    ", ".join(outside)
+                )
+
+        self._register_app_command_handlers(tree)
+        if not requested:
+            self._pending_app_command_tree = tree
+            self.logger.info(
+                "Slash commands are ready; no servers have been discovered yet. "
+                "Bridge will sync automatically when the bot joins a server."
             )
-        outside = [item for item in requested if item not in allowed]
-        if outside:
-            raise BridgeCompatibilityError(
-                "Command sync was requested outside the configured test_servers allowlist: " + ", ".join(outside)
-            )
+            return tree.get_commands()
 
         native = self._native
         if not hasattr(native, "commands") or not hasattr(native.commands, "create"):
             raise BridgeCompatibilityError("The installed Matador SDK does not expose command creation.")
-        if not hasattr(native, "me") or not hasattr(native, "_handle"):
-            raise BridgeCompatibilityError("The installed Matador SDK lacks the required bot command hooks.")
+        if not hasattr(native, "me"):
+            raise BridgeCompatibilityError("The installed Matador SDK does not expose the bot identity endpoint.")
 
-        app_id = (await native.me())["id"]
-        existing_items = await native.commands.list(app_id)
-        unscoped = [
-            item for item in (existing_items or [])
-            if item.get("server_id", item.get("server")) is None
-        ]
+        async with self._command_sync_lock:
+            app_id = (await native.me())["id"]
+            existing_items = await native.commands.list(app_id)
+            if not isinstance(existing_items, list):
+                raise BridgeCompatibilityError("Matador returned an invalid command list; no commands were created.")
 
-        # Validate every requested server before performing the first write.
-        # Names in a different server scope do not conflict with one another.
-        prepared: list[tuple[str, Any, dict[str, Any], bool]] = []
-        for server_id in requested:
-            existing = [
-                item for item in (existing_items or [])
-                if str(item.get("server_id", item.get("server")) or "") == server_id
+            unscoped = [
+                item for item in existing_items
+                if item.get("server_id", item.get("server")) is None
             ]
-            for app_command in tree.get_commands():
-                definition = app_command.to_matador()
-                if any(item.get("name") == definition["name"] for item in unscoped):
-                    raise BridgeCompatibilityError(
-                        "The command list contains '" + definition["name"] +
-                        "' without a verifiable server scope. Bridge will not risk creating a duplicate."
-                    )
-                conflicts = [item for item in existing if item.get("name") == definition["name"]]
-                if len(conflicts) > 1:
-                    raise BridgeCompatibilityError(
-                        "Server '" + server_id + "' has multiple commands named '" + definition["name"] + "'."
-                    )
-                if conflicts:
-                    prior = conflicts[0]
-                    prior_about = prior.get("about") or prior.get("description")
-                    prior_options = prior.get("options") or []
-                    if prior_about != definition["about"] or prior_options != definition.get("options", []):
-                        raise BridgeCompatibilityError(
-                            "Server '" + server_id + "' already has a different command named '" +
-                            definition["name"] +
-                            "'. Rename it or update it manually; Bridge will not delete or overwrite it."
-                        )
-                    prepared.append((server_id, app_command, definition, False))
-                else:
-                    prepared.append((server_id, app_command, definition, True))
 
-        for server_id, app_command, definition, create in prepared:
-            if create:
+            # Validate every server before the first write.
+            prepared: list[tuple[str, Any, dict[str, Any], bool]] = []
+            for server_id in requested:
+                existing = [
+                    item for item in existing_items
+                    if str(item.get("server_id", item.get("server")) or "") == server_id
+                ]
+                for app_command in tree.get_commands():
+                    definition = app_command.to_matador()
+                    if any(item.get("name") == definition["name"] for item in unscoped):
+                        raise BridgeCompatibilityError(
+                            "The command list contains '" + definition["name"] +
+                            "' without a verifiable server scope. Bridge will not risk creating a duplicate."
+                        )
+                    conflicts = [item for item in existing if item.get("name") == definition["name"]]
+                    if len(conflicts) > 1:
+                        raise BridgeCompatibilityError(
+                            "Server '" + server_id + "' has multiple commands named '" + definition["name"] + "'."
+                        )
+                    if conflicts:
+                        prior = conflicts[0]
+                        prior_about = prior.get("about") or prior.get("description")
+                        prior_options = prior.get("options") or []
+                        if prior_about != definition["about"] or prior_options != definition.get("options", []):
+                            raise BridgeCompatibilityError(
+                                "Server '" + server_id + "' already has a different command named '" +
+                                definition["name"] +
+                                "'. Rename it or update it manually; Bridge will not delete or overwrite it."
+                            )
+                        prepared.append((server_id, app_command, definition, False))
+                    else:
+                        prepared.append((server_id, app_command, definition, True))
+
+            created = 0
+            for server_id, app_command, definition, should_create in prepared:
+                if not should_create:
+                    continue
                 fields = {
                     "name": definition["name"],
                     "about": definition["about"],
@@ -793,21 +900,16 @@ class Client:
                 if "options" in definition:
                     fields["options"] = definition["options"]
                 await native.commands.create(app_id, **fields)
+                created += 1
 
-            command_name = definition["name"]
-            if command_name not in self._registered_app_commands:
-                def make_handler(callback: Callable[..., Any]):
-                    async def invoke(matador_interaction: Any, **options: Any):
-                        interaction = DiscordInteraction(self, matador_interaction)
-                        result = callback(interaction, **options)
-                        if inspect.isawaitable(result):
-                            await result
-                    return invoke
-
-                native._handle("command", command_name)(make_handler(app_command.callback))
-                self._registered_app_commands.add(command_name)
-
-        return tree.get_commands()
+            self._pending_app_command_tree = None
+            self.logger.info(
+                "Slash-command sync completed for %d server(s): %d created, %d already present.",
+                len(requested),
+                created,
+                len(prepared) - created,
+            )
+            return tree.get_commands()
 
     async def start(self, token: str, *, reconnect: bool = True) -> None:
         if not isinstance(token, str) or not token.strip():
@@ -816,14 +918,28 @@ class Client:
         self._ready.clear()
         self._component_handlers.clear()
         self._registered_app_commands.clear()
+        self.guilds.clear()
         self._native = self._make_native(token)
         self._bind_native(self._native)
-        await self.setup_hook()
-        await self._native.start()
+        self.logger.info(
+            "Starting Matador bot client%s.",
+            " with automatic server discovery" if self.auto_discover_servers else
+            " with %d configured test server(s)" % len(self.test_servers),
+        )
+        try:
+            await self.setup_hook()
+            await self._native.start()
+        except asyncio.CancelledError:
+            self.logger.info("Matador bot client stopped.")
+            raise
+        except Exception:
+            self.logger.exception("Matador bot client terminated because of an unrecoverable error.")
+            raise
 
     async def close(self) -> None:
         if self._native is not None:
             await self._native.close()
+            self.logger.info("Matador bot client closed.")
 
     def run(self, token: str, **_: Any) -> None:
         try:
