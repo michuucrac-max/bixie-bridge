@@ -9,6 +9,7 @@ export { IdentityMap } from "./core/identity-map.js";
 export { CallbackDriver, BridgeDriverError } from "./compat/driver.js";
 export { MatadorDriver } from "./drivers/matador.js";
 export { analyzeProject, formatAnalysisReport } from "./migrator/analyzer.js";
+export { applyDiscordToMatadorMigration } from "./migrator/apply.js";
 export * as DiscordCompat from "./compat/discord.js";
 
 export {
