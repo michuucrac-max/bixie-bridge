@@ -225,6 +225,7 @@ export class MatadorDriver {
     baseUrl = DEFAULT_BASE_URL,
     gatewayUrl = null,
     testServerId = null,
+    testServerIds = [],
     allowGlobalCommands = false,
     connectionTimeout = 15000,
     heartbeatMs = 30000,
@@ -239,7 +240,15 @@ export class MatadorDriver {
     const gatewayProtocol = this.baseUrl.startsWith("https:") ? "wss:" : "ws:";
     const gatewayHost = new URL(this.baseUrl);
     this.gatewayUrl = gatewayUrl || gatewayProtocol + "//" + gatewayHost.host + "/api/v1/gateway";
-    this.testServerId = testServerId ? String(testServerId) : null;
+    const configuredServerIds = [
+      ...(Array.isArray(testServerIds) ? testServerIds : [testServerIds]),
+      ...(process.env.MATADOR_TEST_SERVER_IDS || "").split(","),
+      ...(testServerId ? [testServerId] : []),
+      ...(process.env.MATADOR_TEST_SERVER_ID ? [process.env.MATADOR_TEST_SERVER_ID] : [])
+    ].map(value => String(value ?? "").trim()).filter(Boolean);
+    this.testServerIds = [...new Set(configuredServerIds)];
+    this.testServerId = testServerId ? String(testServerId) :
+      (this.testServerIds.length === 1 ? this.testServerIds[0] : null);
     this.allowGlobalCommands = Boolean(allowGlobalCommands);
     this.connectionTimeout = Math.max(1000, Number(connectionTimeout) || 15000);
     this.heartbeatMs = Math.max(0, Number(heartbeatMs) || 0);
@@ -614,15 +623,96 @@ export class MatadorDriver {
       }
       case "commands.sync": {
         if (!this.appId) throw new BridgeDriverError("Matador app ID is unknown; the bot identity request did not return an ID.", { operation: name });
-        if (!this.testServerId && !this.allowGlobalCommands) {
-          throw new BridgeDriverError("Command sync is blocked: configure testServerId or explicitly allow global replacement.", { operation: name });
+
+        const requested = payload.serverIds ?? payload.guildIds ??
+          (payload.serverId ?? payload.guildId ? [payload.serverId ?? payload.guildId] : this.testServerIds);
+        const serverIds = [...new Set((Array.isArray(requested) ? requested : requested == null ? [] : [requested])
+          .map(value => id(value, "serverId")))];
+        const globalScope = serverIds.length === 0 && this.allowGlobalCommands;
+        if (!serverIds.length && !globalScope) {
+          throw new BridgeDriverError(
+            "Command sync is blocked: configure testServerIds / MATADOR_TEST_SERVER_IDS or explicitly allow global command creation.",
+            { operation: name }
+          );
         }
+
         const commands = toMatadorCommands(payload.commands, code => this._warn(code));
-        return this._apiRequest("PUT", "/apps/" + encodeURIComponent(this.appId) + "/commands", {
-          query: { server: this.testServerId },
-          body: commands,
-          operation: name
-        });
+        const existingItems = await this._apiRequest(
+          "GET", "/apps/" + encodeURIComponent(this.appId) + "/commands",
+          { operation: name }
+        );
+        if (!Array.isArray(existingItems)) {
+          throw new BridgeDriverError("Matador returned an invalid command list; no commands were created.", {
+            operation: name
+          });
+        }
+
+        const scopes = globalScope ? [null] : serverIds;
+        const globalItems = existingItems.filter(item =>
+          item?.server_id == null && item?.server == null
+        );
+        const planned = [];
+
+        // Preflight all scopes before creating anything. A command in another
+        // server is not a conflict; a global command is visible everywhere.
+        for (const serverId of scopes) {
+          const scopedItems = serverId == null ? globalItems : existingItems.filter(item =>
+            String(item?.server_id ?? item?.server ?? "") === serverId
+          );
+          for (const command of commands) {
+            const unscopedConflict = serverId != null && globalItems.some(item => item?.name === command.name);
+            if (unscopedConflict) {
+              throw new BridgeDriverError(
+                "A global Matador command already uses '" + command.name +
+                  "'. Bridge will not create a server duplicate or replace it.",
+                { operation: name }
+              );
+            }
+            const matches = scopedItems.filter(item => item?.name === command.name);
+            if (matches.length > 1) {
+              throw new BridgeDriverError(
+                "The " + (serverId == null ? "global scope" : "server " + serverId) +
+                  " contains multiple commands named '" + command.name + "'.",
+                { operation: name }
+              );
+            }
+            if (matches.length === 1) {
+              const prior = matches[0];
+              const priorAbout = prior.about ?? prior.description ?? prior.label;
+              const priorOptions = prior.options ?? [];
+              if (priorAbout !== command.about ||
+                  JSON.stringify(priorOptions) !== JSON.stringify(command.options ?? [])) {
+                throw new BridgeDriverError(
+                  "The " + (serverId == null ? "global scope" : "server " + serverId) +
+                    " already has a different command named '" + command.name +
+                    "'. Update it manually; Bridge will not delete or overwrite it.",
+                  { operation: name }
+                );
+              }
+              planned.push({ serverId, command, create: false });
+            } else {
+              planned.push({ serverId, command, create: true });
+            }
+          }
+        }
+
+        const results = [];
+        for (const item of planned) {
+          if (!item.create) continue;
+          const body = {
+            ...item.command,
+            ...(item.serverId == null ? {} : { server_id: item.serverId })
+          };
+          results.push(await this._apiRequest(
+            "POST", "/apps/" + encodeURIComponent(this.appId) + "/commands",
+            { body, operation: name }
+          ));
+        }
+        return {
+          scopes: scopes.map(serverId => serverId ?? "global"),
+          created: results,
+          unchanged: planned.filter(item => !item.create).length
+        };
       }
       case "interactions.reply":
       case "interactions.defer":
