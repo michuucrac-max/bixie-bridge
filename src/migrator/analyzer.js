@@ -97,7 +97,6 @@ async function walk(directory, files) {
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
-    if (entry.name.startsWith(".") && entry.isDirectory()) continue;
     const absolute = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) await walk(absolute, files);
@@ -137,9 +136,7 @@ function detectPlatforms(sources, packageJson, pyproject) {
   };
 }
 
-/**
- * Read-only source scanner. It does not execute or modify the inspected project.
- */
+/** Read-only source scanner. It does not execute or modify the inspected project. */
 export async function analyzeProject(projectPath = process.cwd(), { targetPlatform = null } = {}) {
   const root = path.resolve(projectPath);
   const sourceFiles = [];
