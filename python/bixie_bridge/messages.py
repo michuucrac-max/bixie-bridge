@@ -22,6 +22,31 @@ def _colour_hex(value: Any) -> str | None:
     return "#" + raw.upper()
 
 
+def _attachments(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    result = []
+    for item in value[:10]:
+        if not isinstance(item, Mapping):
+            continue
+        descriptor: dict[str, Any] = {
+            "filename": _text(item.get("filename") or item.get("name") or "attachment", 255),
+            "content_type": _text(item.get("content_type") or item.get("contentType") or item.get("mime_type") or "application/octet-stream", 255).lower(),
+        }
+        if item.get("id") is not None:
+            descriptor["id"] = str(item["id"])
+        size = item.get("size")
+        if isinstance(size, int) and not isinstance(size, bool) and size >= 0:
+            descriptor["size"] = size
+        url = item.get("url") or item.get("download_url")
+        if isinstance(url, str):
+            descriptor["url"] = url
+        if isinstance(item.get("sha256"), str):
+            descriptor["sha256"] = item["sha256"].lower()
+        result.append(descriptor)
+    return result
+
+
 def discord_message_to_matador_cards(message: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(message, Mapping):
         raise TypeError("A Discord message mapping is required.")
@@ -66,14 +91,16 @@ def discord_message_to_matador_cards(message: Mapping[str, Any]) -> dict[str, An
         cards.append(card)
     if len(embeds) > 10:
         warnings.append("message_embeds_truncated")
-    if message.get("attachments"):
-        warnings.append("discord_attachments_not_copied")
+    attachments = _attachments(message.get("attachments"))
+    if len(message.get("attachments") or []) > 10:
+        warnings.append("message_attachments_truncated")
     if message.get("stickers"):
         warnings.append("discord_stickers_not_copied")
     if not cards:
         warnings.append("empty_or_non_text_message")
     return {
         "cards": cards,
+        **({"attachments": attachments} if attachments else {}),
         "metadata": {
             "source_id": str(message.get("id") or ""),
             "source_channel_id": str(message.get("channel_id") or message.get("channelId") or ""),
@@ -115,8 +142,7 @@ def matador_message_to_discord_payload(message: Mapping[str, Any]) -> dict[str, 
     warnings: list[str] = []
     if len(cards_value) > 10:
         warnings.append("matador_cards_truncated")
-    if message.get("attachments"):
-        warnings.append("matador_attachments_not_mapped")
+    attachments = _attachments(message.get("attachments"))
     if message.get("components"):
         warnings.append("matador_components_not_mapped")
     if not content and not embeds:
@@ -126,6 +152,7 @@ def matador_message_to_discord_payload(message: Mapping[str, Any]) -> dict[str, 
             **({"content": content} if content else {}),
             **({"embeds": embeds} if embeds else {}),
         },
+        **({"attachments": attachments} if attachments else {}),
         "metadata": {
             "source_id": str(message.get("id") or ""),
             "source_channel_id": str(message.get("channel_id") or message.get("channelId") or ""),
