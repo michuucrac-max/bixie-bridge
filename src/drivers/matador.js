@@ -2,6 +2,7 @@
 import { BridgeDriverError } from "../compat/driver.js";
 import { discordMessageToMatadorCards } from "../translators/messages.js";
 import { discordRoleToMatador, colourToHex } from "../translators/roles.js";
+import { createDiagnosticReport } from "../core/diagnostics.js";
 
 const DEFAULT_BASE_URL = "https://matador.chat";
 const EVENT_NAMES = Object.freeze({
@@ -10,12 +11,17 @@ const EVENT_NAMES = Object.freeze({
   MESSAGE_UPDATE: "messageUpdate",
   MESSAGE_DELETE: "messageDelete",
   CHANNEL_CREATE: "channelCreate",
+  CHANNEL_UPDATE: "channelUpdate",
   CHANNEL_DELETE: "channelDelete",
+  ROLE_CREATE: "roleCreate",
+  ROLE_UPDATE: "roleUpdate",
+  ROLE_DELETE: "roleDelete",
   SERVER_CREATE: "guildCreate",
   SERVER_UPDATE: "guildUpdate",
   SERVER_DELETE: "guildDelete",
   MEMBER_JOIN: "guildMemberAdd",
   MEMBER_UPDATE: "guildMemberUpdate",
+  MEMBER_ROLE_UPDATE: "guildMemberUpdate",
   MEMBER_LEAVE: "guildMemberRemove",
   INTERACTION: "interactionCreate",
   REACTION_ADD: "messageReactionAdd",
@@ -275,6 +281,10 @@ export class MatadorDriver {
       : Number.POSITIVE_INFINITY;
     this.commandSyncRetries = Math.max(0, Math.min(5, Number(commandSyncRetries) || 0));
     this._serverCommandSyncs = new Map();
+    this._serverCommandSyncStatus = new Map();
+    this._lastLogEntry = null;
+    this._lastGatewayEvent = null;
+    this._rateLimitHits = 0;
     this._reconnectAttempts = 0;
     this._reconnectPromise = null;
     this._reconnectTimer = null;
@@ -296,6 +306,21 @@ export class MatadorDriver {
     return SUPPORTED_OPERATIONS.has(String(operation));
   }
 
+  diagnostics() {
+    return createDiagnosticReport({
+      platform: "matador",
+      connected: this.connected,
+      servers: this.servers,
+      channels: this.channels,
+      commandSync: [...this._serverCommandSyncStatus.entries()].map(([server_id, status]) => ({ server_id, ...status })),
+      capabilities: [...SUPPORTED_OPERATIONS],
+      lastEvent: this._lastGatewayEvent,
+      lastLog: this._lastLogEntry,
+      counters: { reconnectAttempts: this._reconnectAttempts, rateLimitResponses: this._rateLimitHits,
+        inFlightCommandSyncs: this._serverCommandSyncs.size }
+    });
+  }
+
   _log(level, event, details = {}) {
     const entry = {
       at: new Date().toISOString(),
@@ -305,6 +330,7 @@ export class MatadorDriver {
       event,
       ...details
     };
+    this._lastLogEntry = entry;
     try { this.onLog?.(entry); } catch {}
     const sink = this.logger?.[level] || this.logger?.log;
     if (typeof sink === "function") {
@@ -355,16 +381,16 @@ export class MatadorDriver {
       if (raw) {
         try { data = JSON.parse(raw); } catch { data = raw; }
       }
-      if (
-        method === "GET" &&
-        (response.status === 429 || response.status >= 500) &&
-        attempt < this.maxRetries
-      ) {
+      const retryableResponse = response.status === 429 || (method === "GET" && response.status >= 500);
+      if (retryableResponse && attempt < this.maxRetries) {
         const retryHeader = response.headers?.get?.("Retry-After");
         const seconds = Number(retryHeader);
-        const delay = response.status === 429 && Number.isFinite(seconds)
-          ? Math.max(0, seconds) * 1000
-          : Math.min(250 * (2 ** attempt), 4000);
+        const retryDate = retryHeader && !Number.isFinite(seconds) ? Date.parse(retryHeader) : NaN;
+        const serverDelay = Number.isFinite(seconds) ? Math.max(0, seconds) * 1000
+          : Number.isFinite(retryDate) ? Math.max(0, retryDate - Date.now()) : NaN;
+        const delay = response.status === 429 && Number.isFinite(serverDelay)
+          ? serverDelay : Math.min(250 * (2 ** attempt), 4000);
+        if (response.status === 429) this._rateLimitHits += 1;
         if (delay <= 30000) {
           this._log("warn", response.status === 429 ? "http_rate_limited" : "http_server_retry", {
             method, route, attempt: attempt + 1, delayMs: delay
@@ -557,6 +583,7 @@ export class MatadorDriver {
           return;
         }
         const data = frame.d && typeof frame.d === "object" ? frame.d : {};
+        this._lastGatewayEvent = { name: frame.t, at: new Date().toISOString() };
         let normalizedData = data;
         if (frame.t === "READY") {
           this.readyData = data;
@@ -601,7 +628,7 @@ export class MatadorDriver {
           return;
         }
 
-        if (frame.t === "CHANNEL_CREATE" && data.id !== undefined) {
+        if ((frame.t === "CHANNEL_CREATE" || frame.t === "CHANNEL_UPDATE") && data.id !== undefined) {
           this.channels.set(String(data.id), data);
         }
         if (frame.t === "CHANNEL_DELETE" && data.id !== undefined) {
@@ -725,6 +752,7 @@ export class MatadorDriver {
     if (!this._sourceCommandDefinitions?.length || !this.connected) return Promise.resolve(null);
     if (this._serverCommandSyncs.has(key)) return this._serverCommandSyncs.get(key);
 
+    this._serverCommandSyncStatus.set(key, { status: "pending", updated_at: new Date().toISOString() });
     const task = (async () => {
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -732,18 +760,20 @@ export class MatadorDriver {
             commands: this._sourceCommandDefinitions,
             serverIds: [key]
           });
+          const syncSummary = { status: "synced", created: result?.created?.length ?? 0,
+            unchanged: result?.unchanged ?? 0, updated_at: new Date().toISOString() };
+          this._serverCommandSyncStatus.set(key, syncSummary);
           this._log("info", "server_commands_synchronized", {
-            serverId: key,
-            created: result?.created?.length ?? 0,
-            unchanged: result?.unchanged ?? 0
+            serverId: key, created: syncSummary.created, unchanged: syncSummary.unchanged
           });
           return result;
         } catch (error) {
           const retryable = Boolean(error?.cause) || error?.status === 429 || error?.status >= 500;
           if (!retryable || attempt >= this.commandSyncRetries) {
+            this._serverCommandSyncStatus.set(key, { status: "failed", attempts: attempt + 1,
+              error: error?.message || String(error), updated_at: new Date().toISOString() });
             this._log("error", "automatic_server_command_sync_failed", {
-              serverId: key, attempt: attempt + 1,
-              message: error?.message || String(error)
+              serverId: key, attempt: attempt + 1, message: error?.message || String(error)
             });
             return null;
           }
