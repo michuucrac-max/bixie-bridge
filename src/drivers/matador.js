@@ -1,0 +1,622 @@
+import { BridgeDriverError } from "../compat/driver.js";
+import { discordMessageToMatadorCards } from "../translators/messages.js";
+import { discordRoleToMatador, colourToHex } from "../translators/roles.js";
+
+const DEFAULT_BASE_URL = "https://matador.chat";
+const EVENT_NAMES = Object.freeze({
+  READY: "ready",
+  MESSAGE_CREATE: "messageCreate",
+  MESSAGE_UPDATE: "messageUpdate",
+  MESSAGE_DELETE: "messageDelete",
+  CHANNEL_CREATE: "channelCreate",
+  CHANNEL_DELETE: "channelDelete",
+  SERVER_CREATE: "guildCreate",
+  SERVER_UPDATE: "guildUpdate",
+  SERVER_DELETE: "guildDelete",
+  MEMBER_JOIN: "guildMemberAdd",
+  MEMBER_UPDATE: "guildMemberUpdate",
+  MEMBER_LEAVE: "guildMemberRemove",
+  INTERACTION: "interactionCreate",
+  REACTION_ADD: "messageReactionAdd",
+  REACTION_REMOVE: "messageReactionRemove"
+});
+
+const SUPPORTED_OPERATIONS = new Set([
+  "messages.create", "messages.edit", "messages.delete",
+  "channels.fetch", "channels.create", "channels.update", "channels.delete",
+  "guilds.fetch",
+  "roles.create", "roles.update", "roles.delete",
+  "members.roles.add", "members.roles.remove",
+  "commands.sync", "commands.fetch",
+  "interactions.reply", "interactions.defer", "interactions.edit_reply",
+  "interactions.delete_reply", "interactions.follow_up"
+]);
+
+function id(value, label) {
+  const result = String(value ?? "").trim();
+  if (!result || result === "." || result === "..") {
+    throw new TypeError(label + " must be a non-empty resource ID.");
+  }
+  return result;
+}
+
+function plain(value) {
+  if (value && typeof value.toJSON === "function") return value.toJSON();
+  return value;
+}
+
+function channelKind(value) {
+  const names = {
+    text: "text", guildtext: "text", announcement: "announcement", guildannouncement: "announcement",
+    voice: "voice", guildvoice: "voice", category: "category", guildcategory: "category",
+    stage: "stage", guildstagevoice: "stage", forum: "forum", guildforum: "forum", media: "forum"
+  };
+  const numeric = { 0: "text", 2: "voice", 4: "category", 5: "announcement", 13: "stage", 15: "forum", 16: "forum" };
+  if (typeof value === "number" && Object.hasOwn(numeric, value)) return numeric[value];
+  const key = String(value ?? "text").replace(/[^a-z]/gi, "").toLowerCase();
+  return names[key] || null;
+}
+
+function componentPayload(payload, warn) {
+  const buttons = [];
+  const menus = [];
+  const rows = Array.isArray(payload.components) ? payload.components : [];
+  for (const rawRow of rows) {
+    const row = plain(rawRow) || {};
+    const components = Array.isArray(row.components) ? row.components : [];
+    for (const rawComponent of components) {
+      const component = plain(rawComponent) || {};
+      const type = component.type ?? component.component_type;
+      if (type === 2 || type === "button") {
+        const label = String(component.label ?? "").slice(0, 80);
+        const button = { label };
+        if (component.url || component.style === 5) {
+          if (!component.url) throw new BridgeDriverError("A link button is missing its URL.", { operation: "messages.create" });
+          button.url = String(component.url);
+        } else {
+          button.id = String(component.custom_id ?? component.customId ?? "");
+          if (!button.id) throw new BridgeDriverError("A button is missing its custom ID.", { operation: "messages.create" });
+          if (component.style === 1 || component.style === "primary") button.main = true;
+        }
+        if (component.disabled) warn("disabled_button_state_not_preserved");
+        buttons.push(button);
+      } else if (type === 3 || type === "string_select") {
+        const choices = (component.options || []).map(option => ({
+          label: String(option.label ?? option.value ?? "").slice(0, 100),
+          value: String(option.value ?? "").slice(0, 100)
+        }));
+        menus.push({
+          id: String(component.custom_id ?? component.customId ?? ""),
+          hint: String(component.placeholder ?? "Choose an option").slice(0, 100),
+          choices
+        });
+      } else {
+        throw new BridgeDriverError("This Discord component has no Matador card equivalent yet.", {
+          operation: "messages.create"
+        });
+      }
+    }
+  }
+  if (buttons.length > 25) throw new BridgeDriverError("Matador supports at most 25 buttons per message.", { operation: "messages.create" });
+  if (menus.length > 5) throw new BridgeDriverError("Matador supports at most 5 menus per message.", { operation: "messages.create" });
+  return { ...(buttons.length ? { buttons } : {}), ...(menus.length ? { menus } : {}) };
+}
+
+function messagePayload(input, { interaction = false, warn = () => {} } = {}) {
+  const payload = typeof input === "string" ? { content: input } : (plain(input) || {});
+  if (payload.files?.length || payload.attachments?.length) {
+    throw new BridgeDriverError("File and attachment transfer is not implemented in this driver yet.", {
+      operation: interaction ? "interactions.reply" : "messages.create"
+    });
+  }
+  const body = {};
+  if (payload.content !== undefined && payload.content !== null && String(payload.content) !== "") {
+    body.content = String(payload.content);
+  }
+  if (Array.isArray(payload.embeds) && payload.embeds.length) {
+    const converted = discordMessageToMatadorCards({ content: "", embeds: payload.embeds.map(plain) });
+    if (converted.cards.length) body.cards = converted.cards;
+    for (const warning of converted.metadata.warnings) warn(warning);
+  }
+  Object.assign(body, componentPayload(payload, warn));
+  if (interaction && (payload.ephemeral === true || payload.private === true)) body.private = true;
+  if (payload.message_reference?.message_id) body.reply_to = String(payload.message_reference.message_id);
+  if (payload.allowedMentions || payload.allowed_mentions) warn("discord_allowed_mentions_not_mapped");
+  if (payload.poll) warn("discord_poll_not_mapped");
+  if (!body.content && !body.cards?.length && !body.buttons?.length && !body.menus?.length) {
+    throw new BridgeDriverError("The message contains no supported text, card or component payload.", {
+      operation: interaction ? "interactions.reply" : "messages.create"
+    });
+  }
+  return body;
+}
+
+function optionKind(type) {
+  return ({
+    3: "text",
+    4: "number",
+    5: "flag",
+    6: "person",
+    7: "channel",
+    8: "role",
+    10: "number"
+  })[type] || null;
+}
+
+function toMatadorCommands(commands, warn) {
+  if (!Array.isArray(commands)) throw new TypeError("Command sync expects an array of command definitions.");
+  return commands.map(rawCommand => {
+    const command = plain(rawCommand) || {};
+    const type = command.type ?? 1;
+    const kind = type === 2 ? "person" : type === 3 ? "message" : "chat";
+    if (Array.isArray(command.options) && command.options.some(option => [1, 2].includes(option.type))) {
+      throw new BridgeDriverError("Nested Discord slash-command groups are not supported by the Matador command schema yet.", {
+        operation: "commands.sync"
+      });
+    }
+    const options = (command.options || []).map(option => {
+      const kind = optionKind(option.type);
+      if (!kind) {
+        throw new BridgeDriverError("Unsupported Discord command option type: " + option.type, {
+          operation: "commands.sync"
+        });
+      }
+      if (option.autocomplete) warn("discord_autocomplete_not_mapped");
+      if (option.channel_types?.length) warn("discord_channel_type_restrictions_not_mapped");
+      return {
+        name: String(option.name),
+        about: String(option.description || option.name).slice(0, 100),
+        kind,
+        required: Boolean(option.required),
+        ...(Array.isArray(option.choices) && option.choices.length
+          ? { choices: option.choices.map(choice => choice.value) }
+          : {})
+      };
+    });
+    return {
+      name: String(command.name),
+      about: String(command.description || command.name).slice(0, 100),
+      ...(kind !== "chat" ? { kind } : {}),
+      ...(options.length ? { options } : {})
+    };
+  });
+}
+
+function roleCreatePayload(options, warn) {
+  const role = plain(options) || {};
+  const converted = discordRoleToMatador({
+    ...role,
+    permissions: role.permissions?.bitfield ?? role.permissions ?? "0"
+  });
+  if (converted.metadata.unsupported_permissions.length) {
+    throw new BridgeDriverError(
+      "This role uses Discord permissions without a verified Matador equivalent: " +
+        converted.metadata.unsupported_permissions.join(", "),
+      { operation: "roles.create" }
+    );
+  }
+  if (role.position !== undefined) warn("role_position_requires_a_separate_reorder_operation");
+  if (role.managed) warn("managed_discord_roles_cannot_be_recreated");
+  return converted.payload;
+}
+
+function roleUpdatePayload(options) {
+  const role = plain(options) || {};
+  const body = {};
+  if (role.name !== undefined) body.name = String(role.name).slice(0, 100);
+  if (role.permissions !== undefined) {
+    const converted = discordRoleToMatador({ name: role.name || "Role", permissions: role.permissions?.bitfield ?? role.permissions });
+    if (converted.metadata.unsupported_permissions.length) {
+      throw new BridgeDriverError("This role uses permissions without a verified Matador equivalent.", { operation: "roles.update" });
+    }
+    body.permissions = converted.payload.permissions;
+  }
+  if (role.color !== undefined || role.colour !== undefined || role.hexColor !== undefined) {
+    const color = colourToHex(role.color ?? role.colour ?? role.hexColor);
+    if (color) body.color = color;
+  }
+  if (role.hoist !== undefined) body.hoist = Boolean(role.hoist);
+  if (role.mentionable !== undefined) body.mentionable = Boolean(role.mentionable);
+  return body;
+}
+
+export class MatadorDriver {
+  constructor({
+    baseUrl = DEFAULT_BASE_URL,
+    gatewayUrl = null,
+    testServerId = null,
+    allowGlobalCommands = false,
+    connectionTimeout = 15000,
+    maxRetries = 2,
+    fetchImpl = globalThis.fetch,
+    WebSocketImpl = null,
+    onWarning = () => {}
+  } = {}) {
+    if (typeof fetchImpl !== "function") throw new TypeError("MatadorDriver requires a Fetch-compatible fetch implementation.");
+    this.baseUrl = new URL(baseUrl).origin;
+    this.apiBase = this.baseUrl + "/api/v1";
+    const gatewayProtocol = this.baseUrl.startsWith("https:") ? "wss:" : "ws:";
+    const gatewayHost = new URL(this.baseUrl);
+    this.gatewayUrl = gatewayUrl || gatewayProtocol + "//" + gatewayHost.host + "/api/v1/gateway";
+    this.testServerId = testServerId ? String(testServerId) : null;
+    this.allowGlobalCommands = Boolean(allowGlobalCommands);
+    this.connectionTimeout = Math.max(1000, Number(connectionTimeout) || 15000);
+    this.maxRetries = Math.max(0, Math.min(5, Number(maxRetries) || 0));
+    this.fetchImpl = fetchImpl;
+    this.WebSocketImpl = WebSocketImpl;
+    this.onWarning = typeof onWarning === "function" ? onWarning : () => {};
+    this.connected = false;
+    this.appId = null;
+    this.token = null;
+    this.socket = null;
+    this.emit = null;
+    this.servers = new Map();
+    this.channels = new Map();
+    this.readyData = null;
+  }
+
+  supports(operation) {
+    return SUPPORTED_OPERATIONS.has(String(operation));
+  }
+
+  _warn(code, details = {}) {
+    try { this.onWarning({ platform: "matador", code, ...details }); } catch {}
+  }
+
+  async _apiRequest(method, route, { query = null, body = undefined, operation = route } = {}) {
+    const url = new URL(this.apiBase + route);
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+      }
+    }
+    const headers = { Authorization: "Bot " + this.token, Accept: "application/json" };
+    const init = { method, headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await this.fetchImpl(url, init);
+      const raw = typeof response.text === "function" ? await response.text() : "";
+      let data = null;
+      if (raw) {
+        try { data = JSON.parse(raw); } catch { data = raw; }
+      }
+      if (response.status === 429 && attempt < this.maxRetries) {
+        const retryHeader = response.headers?.get?.("Retry-After");
+        const seconds = Number(retryHeader);
+        const delay = Number.isFinite(seconds) ? Math.max(0, seconds) : 1;
+        if (delay <= 30) {
+          await new Promise(resolve => setTimeout(resolve, delay * 1000));
+          continue;
+        }
+      }
+      if (!response.ok) {
+        const error = new BridgeDriverError(
+          "Matador API rejected " + method + " " + route + ": HTTP " + response.status +
+            (data?.code ? " (" + data.code + ")" : "") +
+            (data?.message ? " " + data.message : ""),
+          { operation }
+        );
+        error.status = response.status;
+        error.code = data?.code ?? null;
+        throw error;
+      }
+      return data;
+    }
+  }
+
+  async _loadWebSocket() {
+    if (this.WebSocketImpl) return this.WebSocketImpl;
+    try {
+      const imported = await import("ws");
+      return imported.WebSocket || imported.default;
+    } catch (error) {
+      throw new BridgeDriverError(
+        "MatadorDriver needs the optional 'ws' package. Install it with npm install ws.",
+        { operation: "connect", cause: error }
+      );
+    }
+  }
+
+  _cacheReady(data) {
+    this.servers.clear();
+    this.channels.clear();
+    const servers = Array.isArray(data.servers) ? data.servers : [];
+    for (const server of servers) {
+      if (server?.id !== undefined) this.servers.set(String(server.id), server);
+      for (const channel of server?.channels || []) {
+        if (channel?.id !== undefined) this.channels.set(String(channel.id), channel);
+      }
+    }
+    for (const channel of data.dms || []) {
+      if (channel?.id !== undefined) this.channels.set(String(channel.id), channel);
+    }
+  }
+
+  async connect({ token, emit } = {}) {
+    if (this.connected) return {
+      ready: true,
+      user: this.readyData?.me ?? null,
+      guilds: this.readyData?.servers ?? [],
+      channels: [...this.channels.values()]
+    };
+    this.token = String(token || "").trim();
+    if (!this.token) throw new TypeError("A Matador bot token is required.");
+    if (typeof emit !== "function") throw new TypeError("MatadorDriver requires an event callback.");
+    this.emit = emit;
+
+    const bot = await this._apiRequest("GET", "/bot", { operation: "connect" });
+    this.appId = bot?.id ? String(bot.id) : null;
+    const WebSocket = await this._loadWebSocket();
+    const socket = new WebSocket(this.gatewayUrl, {
+      headers: { Authorization: "Bot " + this.token },
+      handshakeTimeout: this.connectionTimeout,
+      perMessageDeflate: false
+    });
+    this.socket = socket;
+
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) {
+          this.connected = false;
+          try { socket.close(); } catch {}
+          reject(error);
+        } else {
+          this.connected = true;
+          resolve(value);
+        }
+      };
+      const timer = setTimeout(() => {
+        finish(new BridgeDriverError("Timed out waiting for Matador READY event.", { operation: "connect" }));
+      }, this.connectionTimeout);
+
+      socket.on("message", raw => {
+        let frame;
+        try {
+          frame = JSON.parse(Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw));
+        } catch {
+          this._warn("invalid_gateway_json");
+          return;
+        }
+        if (!frame || typeof frame.t !== "string") {
+          this._warn("invalid_gateway_event");
+          return;
+        }
+        const data = frame.d && typeof frame.d === "object" ? frame.d : {};
+        if (frame.t === "READY") {
+          this.readyData = data;
+          this._cacheReady(data);
+          const normalized = { ...data, user: data.me ?? null };
+          try { this.emit("ready", normalized); } catch (error) { this._warn("event_handler_failed", { event: "ready", message: error.message }); }
+          finish(null, {
+            ready: true,
+            user: data.me ?? null,
+            guilds: data.servers ?? [],
+            channels: [...this.channels.values()]
+          });
+          return;
+        }
+        const mapped = EVENT_NAMES[frame.t];
+        if (!mapped) {
+          this._warn("unmapped_gateway_event", { event: frame.t });
+          return;
+        }
+        if (frame.t === "CHANNEL_CREATE" && data.id !== undefined) this.channels.set(String(data.id), data);
+        if (frame.t === "CHANNEL_DELETE" && data.id !== undefined) this.channels.delete(String(data.id));
+        if (frame.t === "SERVER_CREATE" && data.id !== undefined) this.servers.set(String(data.id), data);
+        if (frame.t === "SERVER_UPDATE" && data.id !== undefined) this.servers.set(String(data.id), data);
+        if (frame.t === "SERVER_DELETE" && data.id !== undefined) this.servers.delete(String(data.id));
+        if (frame.t === "INTERACTION") {
+          const interaction = {
+            ...data,
+            type: data.kind || "command",
+            command_name: data.name,
+            channel_id: data.channel_id ?? data.channel?.id ?? "",
+            server_id: data.server_id ?? null
+          };
+          try { this.emit(mapped, interaction); } catch (error) {
+            this._warn("event_handler_failed", { event: frame.t, message: error.message });
+          }
+          return;
+        }
+        try {
+          if (frame.t === "MESSAGE_UPDATE") this.emit(mapped, null, data);
+          else this.emit(mapped, data);
+        } catch (error) {
+          this._warn("event_handler_failed", { event: frame.t, message: error.message });
+        }
+      });
+
+      socket.on("error", error => {
+        if (!settled) finish(new BridgeDriverError("Could not connect to the Matador Gateway.", {
+          operation: "connect",
+          cause: error
+        }));
+        else this._warn("gateway_error", { message: error?.message || String(error) });
+      });
+
+      socket.on("close", (code, reason) => {
+        this.connected = false;
+        if (!settled) {
+          finish(new BridgeDriverError("Matador Gateway closed before READY (code " + code + ").", {
+            operation: "connect"
+          }));
+        } else {
+          this._warn("gateway_disconnected", {
+            code,
+            reason: Buffer.isBuffer(reason) ? reason.toString("utf8") : String(reason || "")
+          });
+          try { this.emit?.("disconnect", code); } catch {}
+        }
+      });
+    });
+  }
+
+  async disconnect() {
+    this.connected = false;
+    const socket = this.socket;
+    this.socket = null;
+    this.token = null;
+    if (socket && socket.readyState !== 3) {
+      try { socket.close(1000, "Bixie Bridge disconnect"); } catch {}
+    }
+  }
+
+  _messageBody(payload, options = {}) {
+    return messagePayload(payload, {
+      ...options,
+      warn: code => this._warn(code)
+    });
+  }
+
+  async request(operation, payload = {}) {
+    const name = String(operation || "");
+    if (!this.connected || !this.token) {
+      throw new BridgeDriverError("The Matador driver is not connected.", { operation: name });
+    }
+    if (!this.supports(name)) {
+      throw new BridgeDriverError("Matador driver does not support operation: " + name, { operation: name });
+    }
+
+    switch (name) {
+      case "messages.create": {
+        const channelId = id(payload.channelId, "channelId");
+        return this._apiRequest("POST", "/channels/" + encodeURIComponent(channelId) + "/messages", {
+          body: this._messageBody(payload.payload),
+          operation: name
+        });
+      }
+      case "messages.edit": {
+        const channelId = id(payload.channelId, "channelId");
+        const messageId = id(payload.messageId, "messageId");
+        return this._apiRequest("PATCH", "/channels/" + encodeURIComponent(channelId) + "/messages/" + encodeURIComponent(messageId), {
+          body: this._messageBody(payload.payload),
+          operation: name
+        });
+      }
+      case "messages.delete": {
+        const channelId = id(payload.channelId, "channelId");
+        const messageId = id(payload.messageId, "messageId");
+        return this._apiRequest("DELETE", "/channels/" + encodeURIComponent(channelId) + "/messages/" + encodeURIComponent(messageId), { operation: name });
+      }
+      case "channels.fetch": {
+        const channelId = id(payload.channelId, "channelId");
+        const channel = this.channels.get(channelId);
+        if (!channel) throw new BridgeDriverError("Channel is not present in the Matador READY cache.", { operation: name });
+        return channel;
+      }
+      case "channels.create": {
+        const guildId = id(payload.guildId, "guildId");
+        const options = plain(payload.options) || {};
+        const kind = channelKind(options.type ?? options.kind);
+        if (!kind) throw new BridgeDriverError("This Discord channel type has no supported Matador equivalent.", { operation: name });
+        const body = { name: String(options.name || "new-channel").slice(0, 100), kind };
+        if (options.topic !== undefined) this._warn("channel_topic_requires_platform_review");
+        const created = await this._apiRequest("POST", "/servers/" + encodeURIComponent(guildId) + "/channels", { body, operation: name });
+        if (created?.id !== undefined) this.channels.set(String(created.id), created);
+        return created;
+      }
+      case "channels.update": {
+        const channelId = id(payload.channelId, "channelId");
+        const options = plain(payload) || {};
+        const body = {};
+        if (options.name !== undefined) body.name = String(options.name).slice(0, 100);
+        if (options.topic !== undefined) body.topic = String(options.topic).slice(0, 1024);
+        if (!Object.keys(body).length) throw new BridgeDriverError("No supported channel fields were provided.", { operation: name });
+        const updated = await this._apiRequest("PATCH", "/channels/" + encodeURIComponent(channelId), { body, operation: name });
+        if (updated?.id !== undefined) this.channels.set(String(updated.id), updated);
+        return updated;
+      }
+      case "channels.delete": {
+        const channelId = id(payload.channelId, "channelId");
+        const result = await this._apiRequest("DELETE", "/channels/" + encodeURIComponent(channelId), { operation: name });
+        this.channels.delete(channelId);
+        return result;
+      }
+      case "guilds.fetch": {
+        const guildId = id(payload.guildId, "guildId");
+        const server = this.servers.get(guildId);
+        if (!server) throw new BridgeDriverError("Server is not present in the Matador READY cache.", { operation: name });
+        return server;
+      }
+      case "roles.create": {
+        const guildId = id(payload.guildId, "guildId");
+        const body = roleCreatePayload(payload.options, code => this._warn(code));
+        return this._apiRequest("POST", "/servers/" + encodeURIComponent(guildId) + "/roles", { body, operation: name });
+      }
+      case "roles.update": {
+        const guildId = id(payload.guildId, "guildId");
+        const roleId = id(payload.roleId, "roleId");
+        const body = roleUpdatePayload(payload.options);
+        if (!Object.keys(body).length) throw new BridgeDriverError("No supported role fields were provided.", { operation: name });
+        return this._apiRequest("PATCH", "/servers/" + encodeURIComponent(guildId) + "/roles/" + encodeURIComponent(roleId), { body, operation: name });
+      }
+      case "roles.delete": {
+        const guildId = id(payload.guildId, "guildId");
+        const roleId = id(payload.roleId, "roleId");
+        return this._apiRequest("DELETE", "/servers/" + encodeURIComponent(guildId) + "/roles/" + encodeURIComponent(roleId), { operation: name });
+      }
+      case "members.roles.add":
+      case "members.roles.remove": {
+        const guildId = id(payload.guildId, "guildId");
+        const memberId = id(payload.memberId, "memberId");
+        const roleId = id(payload.roleId, "roleId");
+        const method = name.endsWith(".add") ? "PUT" : "DELETE";
+        return this._apiRequest(method, "/servers/" + encodeURIComponent(guildId) + "/members/" + encodeURIComponent(memberId) + "/roles/" + encodeURIComponent(roleId), { operation: name });
+      }
+      case "commands.fetch": {
+        if (!this.appId) throw new BridgeDriverError("Matador app ID is unknown; the bot identity request did not return an ID.", { operation: name });
+        return this._apiRequest("GET", "/apps/" + encodeURIComponent(this.appId) + "/commands", { operation: name });
+      }
+      case "commands.sync": {
+        if (!this.appId) throw new BridgeDriverError("Matador app ID is unknown; the bot identity request did not return an ID.", { operation: name });
+        if (!this.testServerId && !this.allowGlobalCommands) {
+          throw new BridgeDriverError("Command sync is blocked: configure testServerId or explicitly allow global replacement.", { operation: name });
+        }
+        const commands = toMatadorCommands(payload.commands, code => this._warn(code));
+        return this._apiRequest("PUT", "/apps/" + encodeURIComponent(this.appId) + "/commands", {
+          query: { server: this.testServerId },
+          body: commands,
+          operation: name
+        });
+      }
+      case "interactions.reply":
+      case "interactions.defer":
+      case "interactions.edit_reply":
+      case "interactions.delete_reply": {
+        const interactionId = id(payload.interactionId, "interactionId");
+        const token = id(payload.interactionToken, "interactionToken");
+        const method = name === "interactions.edit_reply" ? "PATCH"
+          : name === "interactions.delete_reply" ? "DELETE" : "POST";
+        const body = name === "interactions.defer"
+          ? { wait: true, ...(payload.options?.ephemeral ? { private: true } : {}) }
+          : name === "interactions.delete_reply"
+            ? undefined
+            : this._messageBody(payload.payload, { interaction: true });
+        return this._apiRequest(method, "/interactions/" + encodeURIComponent(interactionId) + "/" + encodeURIComponent(token), {
+          body,
+          operation: name
+        });
+      }
+      case "interactions.follow_up": {
+        if (payload.payload?.ephemeral || payload.payload?.private) {
+          throw new BridgeDriverError("Matador does not expose a private interaction follow-up equivalent.", { operation: name });
+        }
+        const channelId = id(payload.channelId, "channelId");
+        return this._apiRequest("POST", "/channels/" + encodeURIComponent(channelId) + "/messages", {
+          body: this._messageBody(payload.payload),
+          operation: name
+        });
+      }
+      default:
+        throw new BridgeDriverError("Unsupported Matador operation: " + name, { operation: name });
+    }
+  }
+}
