@@ -81,9 +81,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.24.0"
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
+      - name: Install npm CLI with OIDC support
+        run: npm install --global npm@11.5.1
       - name: Publish using bootstrap token (first publication only)
         if: env.NPM_TOKEN != ''
         env:
