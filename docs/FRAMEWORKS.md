@@ -26,7 +26,7 @@ This distinction matters: detecting a dependency or import is not proof that Bri
 5. **Systems languages:** DiscordGo, Serenity and Twilight.
 6. **Additional ecosystems:** DiscordPHP and Discordia.
 
-The first goal for every source adapter is a small, tested common surface: client lifecycle, events, text messages, embeds/cards, channels, roles, command registration and interaction responses. Features such as voice, attachments, webhooks, permission overwrites, advanced components and sharding require separate capability work.
+The first goal for every source adapter is a small, tested common surface: client lifecycle, events, text messages, embeds/cards, channels, roles, command registration and interaction responses. The current Matador destination can serve multiple servers per connection; the Python facade also forwards native sharding. Each shard keeps its own server cache, and Bridge restricts application-command sync to shard 0. Features such as voice, attachments, webhooks, permission overwrites and advanced components still require separate capability work.
 
 ## Separation rules
 
