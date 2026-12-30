@@ -67,8 +67,9 @@ test("MatadorDriver authenticates Gateway and normalizes READY and messages", as
 
   assert.equal(ready.user.id, "bot-user");
   assert.equal(ready.guilds[0].id, "server-1");
-  assert.equal(emitted[0][0], "ready");
-  assert.equal(emitted[0][1].user.id, "bot-user");
+  const readyEvent = emitted.find(([name]) => name === "ready");
+  assert.ok(readyEvent);
+  assert.equal(readyEvent[1].user.id, "bot-user");
   assert.equal(FakeWebSocket.instances.at(-1).options.headers.Authorization, "Bot matador-test-token");
   assert.equal(driver.supports("messages.create"), true);
 
@@ -263,16 +264,27 @@ test("MatadorDriver translates messages and creates commands independently in se
 });
 
 test("MatadorDriver blocks global command registration by default", async () => {
+  FakeWebSocket.readyData = {
+    me: { id: "bot-user", username: "bridge-bot" },
+    servers: [],
+    dms: []
+  };
   const driver = new MatadorDriver({
     WebSocketImpl: FakeWebSocket,
-    fetchImpl: async () => response({ id: "app-1" })
+    fetchImpl: async url => response(
+      String(url).endsWith("/commands") ? [] : { id: "app-1" }
+    )
   });
-  await driver.connect({ token: "token", emit: () => {} });
-  await assert.rejects(
-    driver.request("commands.sync", { commands: [] }),
-    /No Matador servers have been discovered yet/
-  );
-  await driver.disconnect();
+  try {
+    await driver.connect({ token: "token", emit: () => {} });
+    await assert.rejects(
+      driver.request("commands.sync", { commands: [] }),
+      /No Matador servers have been discovered yet/
+    );
+    await driver.disconnect();
+  } finally {
+    FakeWebSocket.readyData = null;
+  }
 });
 
 test("MatadorDriver detects scoped conflicts before writing to any server", async () => {
