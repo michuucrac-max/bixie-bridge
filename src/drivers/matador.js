@@ -3,6 +3,7 @@ import { BridgeDriverError } from "../compat/driver.js";
 import { discordMessageToMatadorCards } from "../translators/messages.js";
 import { discordRoleToMatador, colourToHex } from "../translators/roles.js";
 import { createDiagnosticReport } from "../core/diagnostics.js";
+import { KeyedTaskQueue } from "../core/task-queue.js";
 
 const DEFAULT_BASE_URL = "https://matador.chat";
 const EVENT_NAMES = Object.freeze({
@@ -242,6 +243,9 @@ export class MatadorDriver {
     reconnectMaxDelayMs = 30000,
     reconnectMaxAttempts = Number.POSITIVE_INFINITY,
     commandSyncRetries = 3,
+    apiMinIntervalMs = 0,
+    apiMaxPendingPerServer = 500,
+    apiMaxPendingTotal = 10000,
     fetchImpl = globalThis.fetch,
     WebSocketImpl = null,
     logger = console,
@@ -280,6 +284,10 @@ export class MatadorDriver {
       ? Math.max(0, Math.floor(Number(reconnectMaxAttempts)))
       : Number.POSITIVE_INFINITY;
     this.commandSyncRetries = Math.max(0, Math.min(5, Number(commandSyncRetries) || 0));
+    this.apiQueue = new KeyedTaskQueue({ minIntervalMs: Math.max(0, Number(apiMinIntervalMs) || 0),
+      maxPendingPerKey: Math.max(1, Math.floor(Number(apiMaxPendingPerServer) || 500)),
+      maxPendingTotal: Math.max(1, Math.floor(Number(apiMaxPendingTotal) || 10000)) });
+    this._rateLimitUntil = new Map();
     this._serverCommandSyncs = new Map();
     this._serverCommandSyncStatus = new Map();
     this._lastLogEntry = null;
@@ -313,11 +321,12 @@ export class MatadorDriver {
       servers: this.servers,
       channels: this.channels,
       commandSync: [...this._serverCommandSyncStatus.entries()].map(([server_id, status]) => ({ server_id, ...status })),
+      queue: this.apiQueue,
       capabilities: [...SUPPORTED_OPERATIONS],
       lastEvent: this._lastGatewayEvent,
       lastLog: this._lastLogEntry,
       counters: { reconnectAttempts: this._reconnectAttempts, rateLimitResponses: this._rateLimitHits,
-        inFlightCommandSyncs: this._serverCommandSyncs.size }
+        inFlightCommandSyncs: this._serverCommandSyncs.size, rateLimitBuckets: this._rateLimitUntil.size }
     });
   }
 
@@ -345,13 +354,31 @@ export class MatadorDriver {
     this._log("warn", code, details);
   }
 
-  async _apiRequest(method, route, { query = null, body = undefined, operation = route } = {}) {
+  _apiQueueKey(route, explicitKey = null) {
+    if (explicitKey) return String(explicitKey);
+    const serverMatch = String(route).match(/^\/servers\/([^/]+)/);
+    if (serverMatch) return "server:" + decodeURIComponent(serverMatch[1]);
+    const channelMatch = String(route).match(/^\/channels\/([^/]+)/);
+    if (channelMatch) {
+      const channelId = decodeURIComponent(channelMatch[1]);
+      const channel = this.channels.get(channelId);
+      const serverId = channel?.server_id ?? channel?.server ?? channel?.guild_id ?? channel?.guildId;
+      return serverId ? "server:" + String(serverId) : "channel:" + channelId;
+    }
+    const appMatch = String(route).match(/^\/apps\/([^/]+)/);
+    if (appMatch) return "app:" + decodeURIComponent(appMatch[1]);
+    return "global:" + String(route).split("?")[0];
+  }
+
+  async _apiRequest(method, route, { query = null, body = undefined, operation = route, queueKey = null } = {}) {
     const url = new URL(this.apiBase + route);
     if (query) {
       for (const [key, value] of Object.entries(query)) {
         if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
       }
     }
+    const tokenSnapshot = this.token;
+    const bucketKey = this._apiQueueKey(route, queueKey);
     const headers = { Authorization: "Bot " + this.token, Accept: "application/json" };
     const init = { method, headers };
     if (body !== undefined) {
@@ -362,7 +389,23 @@ export class MatadorDriver {
     for (let attempt = 0; ; attempt += 1) {
       let response;
       try {
-        response = await this.fetchImpl(url, init);
+        response = await this.apiQueue.run(bucketKey, async () => {
+          if (this.token !== tokenSnapshot || this._intentionalDisconnect) {
+            throw new BridgeDriverError("The queued API request was cancelled by a connection change.", { operation });
+          }
+          const cooldown = this._rateLimitUntil.get(bucketKey) ?? 0;
+          if (cooldown > Date.now()) await new Promise(resolve => setTimeout(resolve, cooldown - Date.now()));
+          const result = await this.fetchImpl(url, init);
+          if (result.status === 429) {
+            const retry = result.headers?.get?.("Retry-After");
+            const seconds = Number(retry);
+            const date = retry && !Number.isFinite(seconds) ? Date.parse(retry) : NaN;
+            const delay = Number.isFinite(seconds) ? Math.max(0, seconds) * 1000
+              : Number.isFinite(date) ? Math.max(0, date - Date.now()) : Math.min(250 * (2 ** attempt), 4000);
+            this._rateLimitUntil.set(bucketKey, Date.now() + delay);
+          }
+          return result;
+        });
       } catch (cause) {
         if (method === "GET" && attempt < this.maxRetries) {
           const delay = Math.min(250 * (2 ** attempt), 4000);
@@ -392,6 +435,7 @@ export class MatadorDriver {
           ? serverDelay : Math.min(250 * (2 ** attempt), 4000);
         if (response.status === 429) this._rateLimitHits += 1;
         if (delay <= 30000) {
+          if (response.status === 429) this._rateLimitUntil.set(bucketKey, Date.now() + delay);
           this._log("warn", response.status === 429 ? "http_rate_limited" : "http_server_retry", {
             method, route, attempt: attempt + 1, delayMs: delay
           });
@@ -1095,7 +1139,7 @@ export class MatadorDriver {
           };
           results.push(await this._apiRequest(
             "POST", "/apps/" + encodeURIComponent(this.appId) + "/commands",
-            { body, operation: name }
+            { body, operation: name, queueKey: "server:" + item.serverId }
           ));
         }
         const summary = {
