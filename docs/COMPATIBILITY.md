@@ -23,7 +23,8 @@ The scanner reads common source and dependency files, including package.json, Py
 
 | Area | Current status | Notes |
 | --- | --- | --- |
-| Project inspection CLI | Available | Read-only scan of JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP and Lua source files plus common dependency manifests |\n| Multi-SDK framework recognition | Available | 18 Discord SDKs identified for migration planning; recognition is not runtime support |
+| Project inspection CLI | Available | Read-only scan of JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP and Lua source files plus common dependency manifests |
+| Multi-SDK framework recognition | Available | 18 Discord SDKs identified for migration planning; recognition is not runtime support |
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
 | Matador REST/Gateway driver | Early alpha | Mocked transport tests, Gateway heartbeat and environment-based selection; live end-to-end validation still required |
@@ -76,6 +77,16 @@ The Python facade imports under the familiar `discord` and `discord.ext.commands
 Install the optional Matador driver with `pip install "bixie-bridge[matador]"`. The token passed to `bot.run(...)` must be a Matador bot token. Enable Matador's Message Content option in its developer portal for prefix commands; `discord.Intents` is a source-compatibility object, not a translation of Matador portal settings.
 
 This facade does not register slash commands or replace the Matador command list. It handles the supported prefix-command subset from message events. Always test in a disposable Matador server first.
+
+## Python runtime surface
+
+| Python `discord.Client` / `commands.Bot` | Matador destination | Partial |
+| Python `@bot.command` prefix commands | Basic arguments, aliases and Context.send/reply | Partial |
+| Python message events | READY, MESSAGE_CREATE/UPDATE/DELETE and selected server/channel/member events | Partial |
+| Python simple embeds | Title, description, colour, fields | Partial |
+| Python slash commands / app_commands | Not implemented | Unsupported |
+| Python cogs, extensions and tasks | Not implemented | Unsupported |
+| Python views, components and modals | Not implemented | Unsupported |
 
 ## Driver safeguards
 
