@@ -10,14 +10,19 @@ from bixie_bridge.discord_compat import BridgeCompatibilityError
 
 
 class FakeCache:
-    servers = {}
-    relations = {}
+    def __init__(self, servers=None):
+        self.servers = dict(servers or {})
+        self.relations = {}
 
     def channel(self, channel_id):
+        for server in self.servers.values():
+            for channel in server.get("channels", []):
+                if str(channel.get("id")) == str(channel_id):
+                    return channel
         return None
 
     def server(self, server_id):
-        return None
+        return self.servers.get(str(server_id))
 
 
 class FakeMessages:
@@ -97,7 +102,7 @@ class FakeMatadorBot:
         self.token = token
         self.options = options
         self.handlers = {}
-        self.cache = FakeCache()
+        self.cache = FakeCache(options.get("servers"))
         self.messages = FakeMessages()
         self.commands = FakeCommandRegistry()
         self.handlers = {}
@@ -319,6 +324,68 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
                 sys.path.remove(directory)
                 sys.modules.pop("bridge_test_extension", None)
 
+    async def test_app_command_sync_discovers_all_servers_without_manual_ids(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            native.cache.servers = {
+                "server-one": {"id": "server-one", "name": "One", "channels": []},
+                "server-two": {"id": "server-two", "name": "Two", "channels": []},
+            }
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", _native_factory=factory)
+
+        @bot.tree.command(name="status", description="Show bot status")
+        async def status(interaction: discord.Interaction):
+            await interaction.response.send_message("ready")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        await bot.start("token")
+
+        native = natives[0]
+        self.assertTrue(bot.auto_discover_servers)
+        self.assertEqual({guild.id for guild in bot.guilds}, {"server-one", "server-two"})
+        self.assertEqual(
+            {fields["server"] for _, fields in native.commands.created},
+            {"server-one", "server-two"},
+        )
+        self.assertEqual(len(native.commands.created), 2)
+        self.assertIn(("command", "status"), native.handlers)
+
+    async def test_joining_a_new_server_registers_existing_bridge_commands(self):
+        native = FakeMatadorBot("token")
+        native.cache.servers = {
+            "server-one": {"id": "server-one", "name": "One", "channels": []}
+        }
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: native)
+
+        @bot.tree.command(name="hello", description="Say hello")
+        async def hello(interaction: discord.Interaction):
+            await interaction.response.send_message("hi")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        await bot.start("token")
+        self.assertEqual([fields["server"] for _, fields in native.commands.created], ["server-one"])
+
+        joined = {"id": "server-two", "name": "Two", "channels": []}
+        native.cache.servers["server-two"] = joined
+        await native.handlers["SERVER_CREATE"](joined)
+
+        self.assertEqual(
+            [fields["server"] for _, fields in native.commands.created],
+            ["server-one", "server-two"],
+        )
+        self.assertEqual({guild.id for guild in bot.guilds}, {"server-one", "server-two"})
+
     async def test_app_command_sync_targets_multiple_servers_without_cross_scope_conflicts(self):
         natives = []
 
@@ -434,7 +501,7 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(callback_calls, ["World"])
         self.assertEqual(interaction.answers, [("reply", {"content": "Hello World"})])
 
-    async def test_app_command_sync_requires_test_server_and_never_replaces_global_list(self):
+    async def test_app_command_sync_waits_for_a_server_and_never_uses_global_scope(self):
         bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
 
         @bot.tree.command(name="hello", description="Say hello")
@@ -445,9 +512,17 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
             await bot.tree.sync()
 
         bot.setup_hook = setup_hook
-        with self.assertRaises(BridgeCompatibilityError):
-            await bot.start("token")
+        await bot.start("token")
         self.assertEqual(bot._native.commands.created, [])
+        self.assertIs(bot._pending_app_command_tree, bot.tree)
+
+        joined = {"id": "joined-server", "name": "Joined", "channels": []}
+        bot._native.cache.servers["joined-server"] = joined
+        await bot._native.handlers["SERVER_CREATE"](joined)
+        self.assertEqual(
+            [fields["server"] for _, fields in bot._native.commands.created],
+            ["joined-server"],
+        )
 
     async def test_app_command_conflicts_are_not_deleted_or_overwritten(self):
         natives = []
