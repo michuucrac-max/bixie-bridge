@@ -56,11 +56,19 @@ class FakeCommandRegistry:
     def __init__(self):
         self.created = []
         self.existing = []
+        self.failures_remaining = 0
+        self.create_attempts = 0
 
     async def list(self, app_id):
         return list(self.existing)
 
     async def create(self, app_id, **fields):
+        self.create_attempts += 1
+        if self.failures_remaining:
+            self.failures_remaining -= 1
+            error = RuntimeError("simulated Matador service unavailable")
+            error.status = 503
+            raise error
         self.created.append((str(app_id), fields))
         self.existing.append({
             "name": fields["name"],
@@ -353,6 +361,29 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 sys.path.remove(directory)
                 sys.modules.pop("bridge_test_extension", None)
+
+    async def test_command_sync_retries_transient_failures_without_duplicate_commands(self):
+        native = FakeMatadorBot("token")
+        native.cache.servers = {
+            "server-one": {"id": "server-one", "name": "One", "channels": []}
+        }
+        native.commands.failures_remaining = 1
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: native)
+
+        @bot.tree.command(name="status", description="Show status")
+        async def status(interaction: discord.Interaction):
+            await interaction.response.send_message("ready")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        with self.assertLogs("bixie_bridge", level="WARNING"):
+            await bot.start("token")
+
+        self.assertEqual(native.commands.create_attempts, 2)
+        self.assertEqual(len(native.commands.created), 1)
+        self.assertEqual(native.commands.created[0][1]["server"], "server-one")
 
     async def test_app_command_sync_discovers_all_servers_without_manual_ids(self):
         natives = []
