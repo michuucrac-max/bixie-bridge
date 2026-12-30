@@ -234,6 +234,7 @@ export class MatadorDriver {
     reconnectBaseDelayMs = 1000,
     reconnectMaxDelayMs = 30000,
     reconnectMaxAttempts = Number.POSITIVE_INFINITY,
+    commandSyncRetries = 3,
     fetchImpl = globalThis.fetch,
     WebSocketImpl = null,
     logger = console,
@@ -271,6 +272,8 @@ export class MatadorDriver {
     this.reconnectMaxAttempts = Number.isFinite(Number(reconnectMaxAttempts))
       ? Math.max(0, Math.floor(Number(reconnectMaxAttempts)))
       : Number.POSITIVE_INFINITY;
+    this.commandSyncRetries = Math.max(0, Math.min(5, Number(commandSyncRetries) || 0));
+    this._serverCommandSyncs = new Map();
     this._reconnectAttempts = 0;
     this._reconnectPromise = null;
     this._reconnectTimer = null;
@@ -351,13 +354,21 @@ export class MatadorDriver {
       if (raw) {
         try { data = JSON.parse(raw); } catch { data = raw; }
       }
-      if (response.status === 429 && attempt < this.maxRetries) {
+      if (
+        method === "GET" &&
+        (response.status === 429 || response.status >= 500) &&
+        attempt < this.maxRetries
+      ) {
         const retryHeader = response.headers?.get?.("Retry-After");
         const seconds = Number(retryHeader);
-        const delay = Number.isFinite(seconds) ? Math.max(0, seconds) : 1;
-        if (delay <= 30) {
-          this._log("warn", "http_rate_limited", { method, route, attempt: attempt + 1, delayMs: delay * 1000 });
-          await new Promise(resolve => setTimeout(resolve, delay * 1000));
+        const delay = response.status === 429 && Number.isFinite(seconds)
+          ? Math.max(0, seconds) * 1000
+          : Math.min(250 * (2 ** attempt), 4000);
+        if (delay <= 30000) {
+          this._log("warn", response.status === 429 ? "http_rate_limited" : "http_server_retry", {
+            method, route, attempt: attempt + 1, delayMs: delay
+          });
+          await new Promise(resolve => setTimeout(resolve, delay));
           continue;
         }
       }
@@ -452,9 +463,39 @@ export class MatadorDriver {
     try {
       const bot = await this._apiRequest("GET", "/bot", { operation: "connect" });
       this.appId = bot?.id ? String(bot.id) : null;
-      const ready = await this._openGateway({ reconnecting: false });
-      this._log("info", "gateway_connected", { appId: this.appId, serverCount: this.servers.size });
-      return ready;
+      let attempt = 0;
+      while (true) {
+        try {
+          const ready = await this._openGateway({ reconnecting: attempt > 0 });
+          this._log("info", "gateway_connected", {
+            appId: this.appId, serverCount: this.servers.size, startupRetries: attempt
+          });
+          return ready;
+        } catch (error) {
+          const status = error?.status ?? error?.cause?.statusCode ?? error?.cause?.status;
+          if (
+            !this.reconnectEnabled ||
+            status === 401 ||
+            status === 403 ||
+            attempt >= this.reconnectMaxAttempts
+          ) throw error;
+
+          const delayMs = Math.min(
+            this.reconnectBaseDelayMs * (2 ** attempt),
+            this.reconnectMaxDelayMs
+          );
+          attempt += 1;
+          this._log("warn", "initial_gateway_retry_scheduled", {
+            attempt, delayMs, status: status ?? null,
+            message: error?.message || String(error)
+          });
+          try { this.emit?.("reconnecting", { attempt, delayMs, initial: true }); } catch {}
+          await this._waitForReconnectDelay(delayMs);
+          if (this._intentionalDisconnect || !this.token) {
+            throw new BridgeDriverError("Initial connection retry was cancelled.", { operation: "connect" });
+          }
+        }
+      }
     } catch (error) {
       this.connected = false;
       this._stopHeartbeat();
@@ -520,17 +561,17 @@ export class MatadorDriver {
           this._cacheReady(data);
           const normalized = { ...data, user: data.me ?? null };
           this.connected = true;
-          const firstReady = !this._everReady;
+          const reconnectAfterReady = this._everReady;
           this._everReady = true;
           try {
-            this.emit(reconnecting || !firstReady ? "reconnected" : "ready", normalized);
+            this.emit(reconnectAfterReady ? "reconnected" : "ready", normalized);
           } catch (error) {
             this._warn("event_handler_failed", {
-              event: reconnecting || !firstReady ? "reconnected" : "ready",
+              event: reconnectAfterReady ? "reconnected" : "ready",
               message: error.message
             });
           }
-          this._log(reconnecting ? "info" : "info", reconnecting ? "gateway_reconnected" : "gateway_ready", {
+          this._log("info", reconnectAfterReady ? "gateway_reconnected" : "gateway_ready", {
             serverCount: this.servers.size,
             channelCount: this.channels.size
           });
@@ -540,12 +581,13 @@ export class MatadorDriver {
             guilds: data.servers ?? [],
             channels: [...this.channels.values()]
           });
-          if (reconnecting && this._sourceCommandDefinitions?.length) {
+          if (reconnectAfterReady && this._sourceCommandDefinitions?.length) {
             queueMicrotask(() => {
-              this.request("commands.sync", { commands: this._sourceCommandDefinitions })
-                .catch(error => this._log("error", "command_resync_failed_after_reconnect", {
-                  message: error?.message || String(error)
-                }));
+              if (this.testServerIds.length) {
+                for (const serverId of this.testServerIds) this._syncCommandsForServer(serverId);
+              } else {
+                for (const serverId of this.servers.keys()) this._syncCommandsForServer(serverId);
+              }
             });
           }
           return;
@@ -627,10 +669,12 @@ export class MatadorDriver {
 
       socket.on("error", error => {
         if (!settled) {
-          finish(new BridgeDriverError("Could not connect to the Matador Gateway.", {
+          const wrapped = new BridgeDriverError("Could not connect to the Matador Gateway.", {
             operation: reconnecting ? "reconnect" : "connect",
             cause: error
-          }));
+          });
+          wrapped.status = error?.statusCode ?? error?.status ?? null;
+          finish(wrapped);
         } else {
           this._warn("gateway_error", { message: error?.message || String(error) });
         }
@@ -657,22 +701,46 @@ export class MatadorDriver {
   }
 
   _syncCommandsForServer(serverId) {
-    if (!this._sourceCommandDefinitions?.length || !this.connected) return;
-    this.request("commands.sync", {
-      commands: this._sourceCommandDefinitions,
-      serverIds: [String(serverId)]
-    }).then(result => {
-      this._log("info", "server_commands_synchronized", {
-        serverId: String(serverId),
-        created: result?.created?.length ?? 0,
-        unchanged: result?.unchanged ?? 0
-      });
-    }).catch(error => {
-      this._log("error", "automatic_server_command_sync_failed", {
-        serverId: String(serverId),
-        message: error?.message || String(error)
-      });
+    const key = String(serverId);
+    if (!this._sourceCommandDefinitions?.length || !this.connected) return Promise.resolve(null);
+    if (this._serverCommandSyncs.has(key)) return this._serverCommandSyncs.get(key);
+
+    const task = (async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const result = await this.request("commands.sync", {
+            commands: this._sourceCommandDefinitions,
+            serverIds: [key]
+          });
+          this._log("info", "server_commands_synchronized", {
+            serverId: key,
+            created: result?.created?.length ?? 0,
+            unchanged: result?.unchanged ?? 0
+          });
+          return result;
+        } catch (error) {
+          const retryable = Boolean(error?.cause) || error?.status === 429 || error?.status >= 500;
+          if (!retryable || attempt >= this.commandSyncRetries) {
+            this._log("error", "automatic_server_command_sync_failed", {
+              serverId: key, attempt: attempt + 1,
+              message: error?.message || String(error)
+            });
+            return null;
+          }
+          const delayMs = Math.min(500 * (2 ** attempt), 5000);
+          this._log("warn", "automatic_server_command_sync_retry", {
+            serverId: key, attempt: attempt + 1, delayMs,
+            message: error?.message || String(error)
+          });
+          await new Promise(resolve => setTimeout(resolve, delayMs));
+          if (!this.connected) return null;
+        }
+      }
+    })().finally(() => {
+      this._serverCommandSyncs.delete(key);
     });
+    this._serverCommandSyncs.set(key, task);
+    return task;
   }
 
   _waitForReconnectDelay(delayMs) {
