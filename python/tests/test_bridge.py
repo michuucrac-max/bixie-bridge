@@ -97,9 +97,11 @@ class MessageTranslatorTests(unittest.TestCase):
             "author": {"id": "d-user", "username": "Nachi"},
             "content": "Hello from Discord",
             "embeds": [{"title": "Notice", "description": "Welcome", "color": 0x8B5CF6}],
+            "attachments": [{"id": "f1", "filename": "hello.txt", "content_type": "text/plain", "size": 4}],
         })
         self.assertEqual(result["cards"][0]["text"], "Hello from Discord")
         self.assertEqual(result["cards"][1]["color"], "#8B5CF6")
+        self.assertEqual(result["attachments"][0]["filename"], "hello.txt")
 
     def test_matador_message_to_discord_payload(self) -> None:
         from bixie_bridge import matador_message_to_discord_payload
