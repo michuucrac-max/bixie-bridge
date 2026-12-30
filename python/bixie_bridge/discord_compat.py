@@ -303,6 +303,15 @@ class Client:
             raise TypeError("Listener names must use the on_<event> form.")
         self._listeners[event_name].append(callback)
 
+    def listen(self, name: str | None = None):
+        def register(callback: Callable[..., Any]):
+            event_name = name or callback.__name__
+            if not event_name.startswith("on_"):
+                event_name = "on_" + event_name
+            self.add_listener(callback, event_name)
+            return callback
+        return register
+
     def remove_listener(self, callback: Callable[..., Any], name: str | None = None) -> None:
         event_name = name or callback.__name__
         listeners = self._listeners.get(event_name, [])
@@ -487,10 +496,10 @@ class Client:
 
 
 class Bot(Client):
-    def __init__(self, command_prefix: str | tuple[str, ...] | list[str], **kwargs: Any) -> None:
+    def __init__(self, command_prefix: Any, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        if not isinstance(command_prefix, (str, tuple, list)):
-            raise TypeError("command_prefix must be a string or a sequence of strings.")
+        if not callable(command_prefix) and not isinstance(command_prefix, (str, tuple, list)):
+            raise TypeError("command_prefix must be a string, a sequence of strings or a callable.")
         self.command_prefix = command_prefix
         self._commands: dict[str, Command] = {}
 
@@ -531,8 +540,13 @@ class Bot(Client):
     async def process_commands(self, message: Message) -> None:
         if self.user and message.author.id == self.user.id:
             return
-        prefixes = (self.command_prefix,) if isinstance(self.command_prefix, str) else tuple(self.command_prefix)
-        prefix = next((item for item in prefixes if message.content.startswith(item)), None)
+        prefixes = self.command_prefix
+        if callable(prefixes):
+            prefixes = prefixes(self, message)
+            if inspect.isawaitable(prefixes):
+                prefixes = await prefixes
+        prefixes = (prefixes,) if isinstance(prefixes, str) else tuple(prefixes)
+        prefix = next((item for item in prefixes if isinstance(item, str) and message.content.startswith(item)), None)
         if not prefix:
             return
         body = message.content[len(prefix):].strip()
