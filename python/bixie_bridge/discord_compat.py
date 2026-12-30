@@ -28,6 +28,9 @@ def configure_logging(level: str | int | None = None, stream: Any = None) -> log
         if not isinstance(configured, int):
             raise ValueError("BIXIE_BRIDGE_LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL.")
     LOGGER.setLevel(configured)
+    if stream is not None:
+        for handler in list(LOGGER.handlers):
+            LOGGER.removeHandler(handler)
     if not LOGGER.handlers:
         handler = logging.StreamHandler(stream or sys.stderr)
         handler.setFormatter(logging.Formatter(
