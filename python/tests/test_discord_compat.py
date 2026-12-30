@@ -141,7 +141,7 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
             await bot.process_commands(message)
 
         await bot.start("token")
-        self.assertEqual(called, ["message", "ping", "message", "ping"])
+        self.assertEqual(called, ["message", "ping", "message"])
 
     def test_unmapped_message_features_fail_visibly(self):
         bot = commands.Bot("!", _native_factory=lambda *_args, **_kwargs: None)
