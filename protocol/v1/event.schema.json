@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/michuucrac-max/bixie-bridge/blob/main/protocol/v1/event.schema.json",
+  "title": "Bixie Bridge event envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "version", "event_id", "event_type", "occurred_at", "source", "payload"],
+  "properties": {
+    "spec": { "const": "bixie-bridge" },
+    "version": { "const": 1 },
+    "event_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "event_type": {
+      "enum": [
+        "role.created", "role.updated", "role.deleted",
+        "channel.created", "channel.updated", "channel.deleted",
+        "message.created", "message.updated", "message.deleted",
+        "member.roles.updated"
+      ]
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "causation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "server_id", "resource_type", "resource_id"],
+      "properties": {
+        "platform": { "enum": ["discord", "matador"] },
+        "server_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "resource_type": { "enum": ["role", "channel", "message", "member", "reaction"] },
+        "resource_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "payload": { "type": "object" }
+  }
+}

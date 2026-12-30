@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "description": "Explicit Discord permission bit index to Matador permission bit index mappings. This table mirrors the supported mapping in Bixie Matator's current Discord structure importer. Unmapped set bits are reported by the translators.",
+  "discordToMatador": [
+    { "discordBit": 0, "discordName": "CREATE_INSTANT_INVITE", "matadorBit": 4, "matadorName": "CREATE_INVITES" },
+    { "discordBit": 1, "discordName": "KICK_MEMBERS", "matadorBit": 5, "matadorName": "KICK_MEMBERS" },
+    { "discordBit": 2, "discordName": "BAN_MEMBERS", "matadorBit": 6, "matadorName": "BAN_MEMBERS" },
+    { "discordBit": 3, "discordName": "ADMINISTRATOR", "matadorBit": 0, "matadorName": "ADMIN" },
+    { "discordBit": 4, "discordName": "MANAGE_CHANNELS", "matadorBit": 3, "matadorName": "MANAGE_CHANNELS" },
+    { "discordBit": 5, "discordName": "MANAGE_GUILD", "matadorBit": 1, "matadorName": "MANAGE_SERVER" },
+    { "discordBit": 6, "discordName": "ADD_REACTIONS", "matadorBit": 18, "matadorName": "ADD_REACTIONS" },
+    { "discordBit": 7, "discordName": "VIEW_AUDIT_LOG", "matadorBit": 8, "matadorName": "VIEW_AUDIT_LOG" },
+    { "discordBit": 9, "discordName": "STREAM", "matadorBit": 22, "matadorName": "SHARE_SCREEN_AND_CAMERA" },
+    { "discordBit": 10, "discordName": "VIEW_CHANNEL", "matadorBit": 10, "matadorName": "VIEW_CHANNEL" },
+    { "discordBit": 11, "discordName": "SEND_MESSAGES", "matadorBit": 11, "matadorName": "SEND_MESSAGES" },
+    { "discordBit": 13, "discordName": "MANAGE_MESSAGES", "matadorBit": 13, "matadorName": "MANAGE_MESSAGES" },
+    { "discordBit": 14, "discordName": "EMBED_LINKS", "matadorBit": 14, "matadorName": "EMBED_LINKS" },
+    { "discordBit": 15, "discordName": "ATTACH_FILES", "matadorBit": 15, "matadorName": "ATTACH_FILES" },
+    { "discordBit": 16, "discordName": "READ_MESSAGE_HISTORY", "matadorBit": 16, "matadorName": "READ_MESSAGE_HISTORY" },
+    { "discordBit": 17, "discordName": "MENTION_EVERYONE", "matadorBit": 17, "matadorName": "MENTION_EVERYONE" },
+    { "discordBit": 20, "discordName": "CONNECT", "matadorBit": 20, "matadorName": "CONNECT" },
+    { "discordBit": 21, "discordName": "SPEAK", "matadorBit": 21, "matadorName": "SPEAK" },
+    { "discordBit": 22, "discordName": "MUTE_MEMBERS", "matadorBit": 23, "matadorName": "MUTE_MEMBERS" },
+    { "discordBit": 24, "discordName": "MOVE_MEMBERS", "matadorBit": 24, "matadorName": "MOVE_MEMBERS" },
+    { "discordBit": 27, "discordName": "MANAGE_NICKNAMES", "matadorBit": 26, "matadorName": "MANAGE_NICKNAMES" },
+    { "discordBit": 28, "discordName": "MANAGE_ROLES", "matadorBit": 2, "matadorName": "MANAGE_ROLES" },
+    { "discordBit": 29, "discordName": "MANAGE_WEBHOOKS", "matadorBit": 9, "matadorName": "MANAGE_WEBHOOKS" },
+    { "discordBit": 31, "discordName": "USE_APPLICATION_COMMANDS", "matadorBit": 19, "matadorName": "USE_APP_COMMANDS" },
+    { "discordBit": 33, "discordName": "MANAGE_EVENTS", "matadorBit": 25, "matadorName": "MANAGE_EVENTS" },
+    { "discordBit": 40, "discordName": "MODERATE_MEMBERS", "matadorBit": 7, "matadorName": "TIMEOUT_MEMBERS" }
+  ],
+  "matadorUnmappedPermissionBits": [12]
+}

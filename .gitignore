@@ -1,0 +1,12 @@
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+.coverage
+.pytest_cache/
+.env
+.env.*
+!.env.example
+.bridge-state/
+*.tmp
+.DS_Store

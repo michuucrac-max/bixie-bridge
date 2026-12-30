@@ -1,0 +1,33 @@
+export {
+  BRIDGE_SPEC, BRIDGE_VERSION, EVENT_TYPES,
+  BridgeValidationError, createEnvelope, validateEnvelope
+} from "./core/envelope.js";
+
+export { EventDeduplicator } from "./core/deduplicator.js";
+export { IdentityMap } from "./core/identity-map.js";
+
+export {
+  getPermissionMappings,
+  translateDiscordPermissions,
+  translateMatadorPermissions
+} from "./translators/permissions.js";
+
+export {
+  colourToDiscordInteger, colourToHex,
+  discordRoleToMatador, matadorRoleToDiscord
+} from "./translators/roles.js";
+
+export {
+  discordChannelTypeToMatadorKind,
+  matadorChannelKindToDiscordType,
+  discordChannelToMatador,
+  matadorChannelToDiscord
+} from "./translators/channels.js";
+
+export {
+  discordMessageToMatadorCards,
+  matadorMessageToDiscordPayload
+} from "./translators/messages.js";
+
+export * as DiscordAdapter from "./adapters/discord.js";
+export * as MatadorAdapter from "./adapters/matador.js";
