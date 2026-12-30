@@ -2,40 +2,33 @@
 
 > **Independent community software. Not affiliated with Discord or Matador.** Bixie Bridge is created and maintained by the Bixie project. It is not made, published, approved, endorsed, operated or supported by Discord, Matador, or their teams.
 
-Bixie Bridge is a standalone, embeddable compatibility product for translating supported data between Discord and Matador.
+Bixie Bridge is a standalone, embeddable compatibility library for translating supported data between Discord and Matador.
 
-**Bixie Bridge is not a server, relay, bot, daemon, web API or Git submodule.** It does not run as a separate process and does not need a port. It is installed as a standalone software distribution and loaded inside the host application that uses it.
+## Install the prebuilt package
 
-## Independence
+Choose the package for the host application's runtime:
 
-- This repository is the independent development home of Bixie Bridge.
-- Bixie Discord and Bixie Matator do not declare this repository as a Git dependency.
-- They do not use it as a submodule, fork or vendored source directory.
-- The product distribution is intended to be installed separately on the host machine.
-- The Discord and Matador clients, credentials, commands, logs and primary storage remain owned by their respective applications.
+**Node.js (Bixie and other JavaScript hosts)**
 
-A host application still needs a small, maintainer-written adapter to call the installed library. That adapter is not the Bridge source code and should not contain a copy of the translation rules. Installing a library cannot make an application use it automatically without some integration point.
+```bash
+npm install bixie-bridge
+```
 
-## Distribution model
+**Python (Matator and other Python hosts; CPython 3.11–3.14 builds)**
 
-End users should receive a prebuilt, versioned installer/package, not a source checkout and not a Git URL dependency.
+```bash
+python -m pip install bixie-bridge
+```
 
-The planned release packages will:
-- install the JavaScript runtime module and Python package into a dedicated Bridge installation location;
-- expose a simple install/update command;
-- keep generated distribution files separate from development source;
-- use minification and code obfuscation for the shipped implementation;
-- include version and integrity metadata so hosts can verify which build is installed.
+The public package registries contain only the prebuilt distribution. The development repository is private. Do not install Bridge from a Git URL or clone its source to use the released package.
 
-**Prebuilt installer artifacts are not published yet.** Until a signed release package is available, this repository should be treated as the development source, not as the end-user installer.
+## Important: installation does not connect applications automatically
 
-## Source code and obfuscation
+Bixie Bridge is a library, not a running service. It is not a server, relay, bot, daemon, web API or Git submodule. It does not run as a separate process and does not need a port.
 
-A public GitHub source repository is readable by anyone. A public source repository cannot simultaneously hide its source code.
+A host application needs a small maintainer-written adapter to load the installed package and call its functions. That adapter belongs to the host application and must use that application's existing client and credentials. Installing a library cannot make an application use it automatically without an integration point.
 
-The release package can be compiled, minified and obfuscated so ordinary users only install and run it. That makes the implementation harder to inspect, but it is not strong encryption: code that must execute on a user's machine can usually be extracted or reverse-engineered. Do not put secrets, private tokens or security decisions inside the Bridge package.
-
-If source confidentiality is required, the development repository must be private and only prebuilt release artifacts should be public. This is a separate choice from whether users can download and install the product.
+Bixie Discord and Bixie Matator retain their separate platform clients, credentials, commands, logs and primary storage. Bridge does not make one platform's commands or storage overwrite the other's.
 
 ## What it translates
 
@@ -53,43 +46,21 @@ Unsupported fields are returned as warnings. The translator must never silently 
 
 ## What it does not do
 
-- It does not run a central translation server.
 - It does not connect to Discord or Matador by itself.
 - It does not store either platform's primary data.
 - It does not own command registration.
 - It does not exchange platform tokens.
 - It does not guarantee that every feature has an equivalent on the other platform.
 
-The host application performs native API calls with its own existing client and credentials.
+## Distribution and code protection
+
+The JavaScript package is bundled, minified and obfuscated. The Python package contains CPython bytecode rather than the original `.py` source files. This makes casual inspection harder, but it is not cryptographic secrecy: code that executes on a user's machine can potentially be extracted or reverse-engineered. Never put secrets, platform tokens or security decisions inside the Bridge package.
+
+Package versions are immutable. Installations should pin a tested version where reproducible deployments are required.
 
 ## Development requirements
 
-- Node.js 22 or newer.
-- Python 3.11 or newer.
-- No third-party runtime dependencies for the translation core.
-
-Run source tests from a checkout:
-
-```bash
-npm test
-PYTHONPATH=python python -m unittest discover -s python/tests -v
-```
-
-## Repository layout
-
-```text
-protocol/
-  v1/
-src/
-  core/
-  translators/
-  adapters/
-python/
-  bixie_bridge/
-tests/
-python/tests/
-docs/
-```
+The private development repository uses Node.js 22 or newer and Python 3.11 or newer. Runtime translation helpers have no third-party runtime dependencies.
 
 ## Important safety boundaries
 
