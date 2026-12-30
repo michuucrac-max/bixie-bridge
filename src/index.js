@@ -4,6 +4,7 @@ export {
 } from "./core/envelope.js";
 
 export { EventDeduplicator } from "./core/deduplicator.js";
+export { BridgeAdapter } from "./adapters/router.js";
 export { IdentityMap } from "./core/identity-map.js";
 
 export {
