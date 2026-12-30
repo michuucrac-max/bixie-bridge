@@ -102,21 +102,13 @@ def _matador_kind(annotation: Any) -> tuple[str, bool]:
         if len(non_none) == 1 and len(non_none) != len(args):
             annotation = non_none[0]
             optional = True
-    if annotation in (inspect.Parameter.empty, str):
+    annotation_name = annotation if isinstance(annotation, str) else getattr(annotation, "__name__", "")
+    if annotation in (inspect.Parameter.empty, str) or annotation_name == "str":
         return "text", optional
-    if annotation in (int, float):
+    if annotation in (int, float) or annotation_name in {"int", "float"}:
         return "number", optional
-    if annotation is bool:
+    if annotation is bool or annotation_name == "bool":
         return "flag", optional
-    # Bridge source wrappers intentionally avoid mapping arbitrary object types
-    # to a different destination resource.
-    annotation_name = getattr(annotation, "__name__", "")
-    if annotation_name in {"User", "Member"}:
-        return "person", optional
-    if annotation_name in {"TextChannel", "Channel"}:
-        return "channel", optional
-    if annotation_name == "Role":
-        return "role", optional
     raise AppCommandError(
         "Unsupported slash-command parameter type: " +
         (getattr(annotation, "__name__", None) or repr(annotation))
