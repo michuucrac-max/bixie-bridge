@@ -144,7 +144,7 @@ export function createUniversalBridge({ source, target, sourcePlatform, targetPl
 
   let fileTransfer = null;
   const limits = config.attachments ?? {};
-  if (limits.enabled !== false) {
+  if (limits.enabled === true) {
     if (typeof source.downloadAttachment !== "function" || typeof target.uploadAttachment !== "function") {
       throw new TypeError("File transfer is enabled but source.downloadAttachment() and target.uploadAttachment() are required.");
     }
@@ -168,6 +168,7 @@ export function createUniversalBridge({ source, target, sourcePlatform, targetPl
       if (attachments !== undefined && !Array.isArray(attachments)) throw new TypeError("translation.attachments must be an array.");
       let translation = context.translation;
       if (attachments?.length) {
+        if (!fileTransfer) throw new TypeError("This bridge has file attachments, but file transfer is disabled or no connector is configured.");
         const moved = await fileTransfer.transferMany(attachments, context);
         translation = { ...translation, attachments: moved.map(item => item.attachment),
           attachment_transfer: { count: moved.length, total_bytes: moved.reduce((sum, item) => sum + item.size, 0) } };
