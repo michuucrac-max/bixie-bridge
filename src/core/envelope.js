@@ -1,3 +1,4 @@
+// credits to nachikiu and ellie — protocol implementation contributor attribution.
 import { randomUUID } from "node:crypto";
 
 export const BRIDGE_SPEC = "bixie-bridge";
