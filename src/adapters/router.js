@@ -1,5 +1,7 @@
 import { validateEnvelope } from "../core/envelope.js";
 import { EventDeduplicator } from "../core/deduplicator.js";
+import { KeyedTaskQueue } from "../core/task-queue.js";
+import { createDiagnosticReport } from "../core/diagnostics.js";
 
 const PLATFORMS = new Set(["discord", "matador"]);
 
@@ -10,7 +12,7 @@ function validateReference(ref, targetPlatform, resourceType) {
   if (ref.platform !== targetPlatform) {
     throw new TypeError("The destination reference has the wrong platform.");
   }
-  const allowedTargetTypes = resourceType === "message" ? ["channel", "message"] : [resourceType];
+  const allowedTargetTypes = resourceType === "message" ? ["channel", "message"] : resourceType === "reaction" ? ["message", "channel", "reaction"] : [resourceType];
   if (!allowedTargetTypes.includes(ref.resource_type)) {
     throw new TypeError("The destination resource type is not valid for this source event.");
   }
@@ -53,7 +55,8 @@ export class BridgeAdapter {
     hasProcessed = async () => false,
     recordProcessed = async () => {},
     onWarnings = async () => {},
-    deduplicator = new EventDeduplicator()
+    deduplicator = new EventDeduplicator(),
+    queue = new KeyedTaskQueue()
   } = {}) {
     if (!PLATFORMS.has(sourcePlatform) || !PLATFORMS.has(targetPlatform) || sourcePlatform === targetPlatform) {
       throw new TypeError("BridgeAdapter requires different sourcePlatform and targetPlatform values.");
@@ -81,20 +84,31 @@ export class BridgeAdapter {
     this.hasProcessed = hasProcessed;
     this.recordProcessed = recordProcessed;
     this.onWarnings = onWarnings;
+    if (!queue || typeof queue.run !== "function" || typeof queue.snapshot !== "function") throw new TypeError("queue must support run() and snapshot().");
     this.deduplicator = deduplicator;
+    this.queue = queue;
+    this.stats = { received: 0, delivered: 0, duplicate: 0, ignored: 0, unmapped: 0, failed: 0, checkpointFailures: 0 };
+  }
+
+  diagnostics() {
+    return createDiagnosticReport({ platform: this.targetPlatform, connected: null, queue: this.queue,
+      counters: { ...this.stats }, capabilities: ["event.validate", "event.deduplicate", "event.translate", "event.route", "per-server-queue"] });
   }
 
   async handle(input) {
     const event = validateEnvelope(input);
+    this.stats.received += 1;
     if (event.source.platform !== this.sourcePlatform) {
       throw new TypeError("This adapter accepts events from " + this.sourcePlatform + " only.");
     }
 
-    if (await this.shouldIgnore(event)) return { status: "ignored", event_id: event.event_id };
+    if (await this.shouldIgnore(event)) { this.stats.ignored += 1; return { status: "ignored", event_id: event.event_id }; }
     if (await this.hasProcessed(event.event_id, event)) {
+      this.stats.duplicate += 1;
       return { status: "duplicate", event_id: event.event_id };
     }
     if (this.deduplicator.hasOrRemember(event.event_id)) {
+      this.stats.duplicate += 1;
       return { status: "duplicate", event_id: event.event_id };
     }
 
@@ -102,6 +116,7 @@ export class BridgeAdapter {
       const targetResult = await this.resolveTarget(event.source, event);
       if (!targetResult) {
         this.deduplicator.forget(event.event_id);
+        this.stats.unmapped += 1;
         return { status: "unmapped", event_id: event.event_id };
       }
       const target = validateReference(targetResult, this.targetPlatform, event.source.resource_type);
@@ -112,10 +127,12 @@ export class BridgeAdapter {
       const warnings = warningsFrom(translation);
       if (warnings.length) await this.onWarnings(warnings, { event, target, translation });
 
-      const receipt = await this.deliver({ event, target, translation });
+      const receipt = await this.queue.run(target.server_id, () => this.deliver({ event, target, translation }));
       try {
         await this.recordProcessed(event.event_id, { event, target, receipt });
       } catch (error) {
+        this.stats.delivered += 1;
+        this.stats.checkpointFailures += 1;
         return {
           status: "delivered_uncheckpointed",
           event_id: event.event_id,
@@ -125,8 +142,10 @@ export class BridgeAdapter {
           checkpoint_error: error instanceof Error ? error.message : String(error)
         };
       }
+      this.stats.delivered += 1;
       return { status: "delivered", event_id: event.event_id, target, warnings, receipt };
     } catch (error) {
+      this.stats.failed += 1;
       this.deduplicator.forget(event.event_id);
       throw error;
     }
