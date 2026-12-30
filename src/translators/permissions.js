@@ -57,3 +57,41 @@ export function translateMatadorPermissions(value) {
 export function getPermissionMappings() {
   return permissionData.discordToMatador.map(item => ({ ...item }));
 }
+
+
+/** Inspect permission bits already resolved by a platform-native host. */
+export function inspectPermissions(platform, value) {
+  if (!["discord", "matador"].includes(platform)) throw new TypeError("platform must be discord or matador.");
+  const mask = parseMask(value, "permission bitfield");
+  const sourceField = platform === "discord" ? "discordBit" : "matadorBit";
+  const nameField = platform === "discord" ? "discordName" : "matadorName";
+  const names = new Map(permissionData.discordToMatador.map(item => [item[sourceField], item[nameField]]));
+  const granted = [];
+  const unsupported = [];
+  let remaining = mask;
+  let bit = 0;
+  while (remaining > 0n) {
+    if ((remaining & 1n) === 1n) {
+      const name = names.get(bit);
+      if (name) granted.push(name);
+      else unsupported.push("BIT_" + bit);
+    }
+    remaining >>= 1n;
+    bit += 1;
+  }
+  return { platform, bitfield: mask.toString(), granted, unsupported };
+}
+
+export function evaluatePermissions(platform, actualValue, requiredValue) {
+  const actual = parseMask(actualValue, "actual permission bitfield");
+  const required = parseMask(requiredValue, "required permission bitfield");
+  const missingMask = required & ~actual;
+  return {
+    platform,
+    allowed: (actual & required) === required,
+    actual: inspectPermissions(platform, actual),
+    required: inspectPermissions(platform, required),
+    missing: inspectPermissions(platform, missingMask),
+    note: "Compares supplied effective bitfields; it does not resolve platform role hierarchy or channel overwrites."
+  };
+}
