@@ -10,8 +10,9 @@ function validateReference(ref, targetPlatform, resourceType) {
   if (ref.platform !== targetPlatform) {
     throw new TypeError("The destination reference has the wrong platform.");
   }
-  if (ref.resource_type !== resourceType) {
-    throw new TypeError("The destination resource type does not match the source.");
+  const allowedTargetTypes = resourceType === "message" ? ["channel", "message"] : [resourceType];
+  if (!allowedTargetTypes.includes(ref.resource_type)) {
+    throw new TypeError("The destination resource type is not valid for this source event.");
   }
   for (const field of ["server_id", "resource_id"]) {
     if (typeof ref[field] !== "string" || !ref[field].trim()) {
