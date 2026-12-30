@@ -70,7 +70,9 @@ The JavaScript facade and Matador driver are not a drop-in replacement for every
 | Flat slash commands / app_commands | `tree.command`, `tree.add_command`, basic typed options and `tree.sync(guild=...)` | Partial |
 | Interaction responses | Initial reply, defer, edit original response, delete original response, public follow-up | Partial |
 | Context menus, command groups and autocomplete | Not implemented | Unsupported |
-| Cogs / extensions / tasks | Not implemented | Unsupported |
+| Cogs and prefix-command decorators | `commands.Cog`, `@commands.command`, `@Cog.listener`, add/remove/get_cog | Partial |
+| Extensions | Async `setup(bot)` / `teardown(bot)`, load/unload/reload | Partial; extension dependency management and task loops are not included |
+| Background task loops | Not implemented | Unsupported |
 | Views, buttons, select menus and modals | Not implemented | Unsupported |
 | Attachments, voice, webhooks, permission overwrites | Not implemented by this facade | Unsupported |
 
