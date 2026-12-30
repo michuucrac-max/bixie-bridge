@@ -1,3 +1,4 @@
+// credits to nachikiu and ellie — public contributor attribution; no runtime gate.
 import { BridgeDriverError } from "../compat/driver.js";
 import { discordMessageToMatadorCards } from "../translators/messages.js";
 import { discordRoleToMatador, colourToHex } from "../translators/roles.js";
