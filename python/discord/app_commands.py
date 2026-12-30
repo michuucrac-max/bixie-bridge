@@ -198,13 +198,17 @@ class CommandTree:
     def get_command(self, name: str) -> Command | None:
         return self._commands.get(name)
 
-    async def sync(self, *, guild: Any = None) -> list[Command]:
-        """Create missing commands in the configured test server.
+    async def sync(
+        self, *, guild: Any = None,
+        guilds: list[Any] | tuple[Any, ...] | set[Any] | None = None
+    ) -> list[Command]:
+        """Create missing commands in one or more explicitly allowed test servers.
 
-        Bridge never calls the Matador whole-list replace endpoint. Existing
-        matching commands are kept; conflicting names fail without deletion.
+        ``guild`` keeps the discord.py-shaped single-server form. ``guilds`` is
+        a Bridge extension for syncing the same command definitions to several
+        server IDs in one pass. Neither form replaces or deletes commands.
         """
-        return await self.client._sync_app_commands(self, guild=guild)
+        return await self.client._sync_app_commands(self, guild=guild, guilds=guilds)
 
     def get_commands(self) -> list[Command]:
         return list(self._commands.values())
