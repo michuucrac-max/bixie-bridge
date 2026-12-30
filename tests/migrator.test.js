@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, access } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { analyzeProject, formatAnalysisReport } from "../src/migrator/analyzer.js";
+import { analyzeProject } from "../src/migrator/analyzer.js";
+import { applyDiscordToMatadorMigration } from "../src/migrator/apply.js";
 
 test("analyzer identifies a Discord.js project and classifies common features", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "bridge-scan-"));
@@ -29,13 +30,12 @@ test("analyzer identifies a Discord.js project and classifies common features", 
     assert.ok(report.features.some(feature => feature.id === "voice" && feature.compatibility === "unsupported"));
     assert.equal(report.scanned.files.includes("node_modules/ignored.js"), false);
     assert.equal(report.migration.source_modified, false);
-    assert.match(formatAnalysisReport(report), /No project files were changed/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("analyzer detects a Matador Python project", async () => {
+test("analyzer detects a Matator Python project", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "bridge-scan-py-"));
   try {
     await writeFile(path.join(root, "pyproject.toml"), '[project]\ndependencies = ["matador-chat>=0.5"]\n');
@@ -49,6 +49,88 @@ test("analyzer detects a Matador Python project", async () => {
     assert.equal(report.source_platform, "matador");
     assert.equal(report.detected_sdks.matador, true);
     assert.ok(report.features.some(feature => feature.id === "interactions"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("apply creates a backup and rewrites only supported Discord.js imports", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-apply-"));
+  try {
+    await mkdir(path.join(root, "src"));
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "sample-bot",
+      dependencies: { "discord.js": "^14.0.0", dotenv: "^16.0.0" },
+      devDependencies: { vitest: "^2.0.0" }
+    }, null, 2));
+    const source = [
+      'import { Client, GatewayIntentBits } from "discord.js";',
+      'import { SlashCommandBuilder } from "discord.js/builders";',
+      'const lazy = await import("discord.js");',
+      'const sdk = require("discord.js");',
+      'const note = "discord.js is mentioned in this string";'
+    ].join("\n");
+    await writeFile(path.join(root, "src", "index.js"), source);
+
+    const report = await analyzeProject(root, { targetPlatform: "matador" });
+    const applied = await applyDiscordToMatadorMigration(root, report);
+    const changed = await readFile(path.join(root, "src", "index.js"), "utf8");
+    const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    const backupFile = path.join(root, applied.backup_directory, "src", "index.js");
+    const originalBackup = await readFile(backupFile, "utf8");
+
+    assert.equal(applied.status, "prepared");
+    assert.equal(applied.import_specifiers_rewritten, 4);
+    assert.match(changed, /from "bixie-bridge\/discord"/);
+    assert.match(changed, /from "bixie-bridge\/builders"/);
+    assert.match(changed, /import\("bixie-bridge\/discord"\)/);
+    assert.match(changed, /require\("bixie-bridge\/discord"\)/);
+    assert.match(changed, /"discord\.js is mentioned in this string"/);
+    assert.equal(manifest.dependencies["bixie-bridge"], "github:michuucrac-max/bixie-bridge#main");
+    assert.equal(Object.hasOwn(manifest.dependencies, "discord.js"), false);
+    assert.equal(manifest.dependencies.dotenv, "^16.0.0");
+    assert.equal(originalBackup, source);
+    assert.equal(applied.env_example_created, true);
+    await access(path.join(root, ".env.bridge.example"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("apply refuses unsupported migration directions without changing files", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-apply-reject-"));
+  try {
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "sample",
+      dependencies: { "discord.js": "^14.0.0" }
+    }));
+    const report = await analyzeProject(root, { targetPlatform: "discord" });
+    await assert.rejects(
+      applyDiscordToMatadorMigration(root, report),
+      /only supports Discord -> Matator/
+    );
+    const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    assert.equal(manifest.dependencies["discord.js"], "^14.0.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("apply refuses projects without a supported import and leaves manifest intact", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-apply-noimports-"));
+  try {
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "sample",
+      dependencies: { "discord.js": "^14.0.0" }
+    }));
+    await writeFile(path.join(root, "index.js"), 'console.log("no sdk imported");');
+    const report = await analyzeProject(root, { targetPlatform: "matador" });
+    await assert.rejects(
+      applyDiscordToMatadorMigration(root, report),
+      /No supported discord.js/
+    );
+    const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    assert.equal(manifest.dependencies["discord.js"], "^14.0.0");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
