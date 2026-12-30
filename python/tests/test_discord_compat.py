@@ -42,6 +42,53 @@ class FakeMessages:
         return None
 
 
+
+
+class FakeCommandRegistry:
+    def __init__(self):
+        self.created = []
+        self.existing = []
+
+    async def list(self, app_id):
+        return list(self.existing)
+
+    async def create(self, app_id, **fields):
+        self.created.append((str(app_id), fields))
+        self.existing.append({
+            "name": fields["name"],
+            "about": fields["about"],
+            "options": fields.get("options", []),
+            "server_id": fields["server"],
+        })
+
+
+class FakeMatadorInteraction:
+    def __init__(self):
+        self.id = "interaction-1"
+        self.token = "interaction-token"
+        self.name = "hello"
+        self.data = {"name": "hello", "options": {"who": "World"}}
+        self.user = {"id": "member-1", "name": "Neko"}
+        self.server_id = "test-server"
+        self.channel_id = "channel-1"
+        self.answers = []
+
+    async def reply(self, **fields):
+        self.answers.append(("reply", fields))
+
+    async def wait(self, **fields):
+        self.answers.append(("wait", fields))
+
+    async def update(self, **fields):
+        self.answers.append(("update", fields))
+
+    async def edit(self, **fields):
+        self.answers.append(("edit", fields))
+
+    async def delete(self):
+        self.answers.append(("delete", {}))
+
+
 class FakeMatadorBot:
     def __init__(self, token, **options):
         self.token = token
@@ -49,7 +96,19 @@ class FakeMatadorBot:
         self.handlers = {}
         self.cache = FakeCache()
         self.messages = FakeMessages()
+        self.commands = FakeCommandRegistry()
+        self.handlers = {}
+        self.app_id = "bridge-app"
         self.closed = False
+
+    async def me(self):
+        return {"id": self.app_id}
+
+    def _handle(self, kind, name):
+        def register(callback):
+            self.handlers[(kind, name)] = callback
+            return callback
+        return register
 
     def on(self, event):
         def register(callback):
@@ -175,3 +234,85 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
         intents = discord.Intents.all()
         self.assertTrue(intents.message_content)
         self.assertTrue(intents.guilds)
+
+
+    async def test_app_command_sync_creates_only_missing_test_server_commands(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", test_server="test-server", _native_factory=factory)
+        callback_calls = []
+
+        @bot.tree.command(name="hello", description="Say hello")
+        async def hello(interaction: discord.Interaction, who: str):
+            callback_calls.append(who)
+            await interaction.response.send_message("Hello " + who)
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        await bot.start("token")
+        native = natives[0]
+        self.assertEqual(len(native.commands.created), 1)
+        app_id, definition = native.commands.created[0]
+        self.assertEqual(app_id, "bridge-app")
+        self.assertEqual(definition["server"], "test-server")
+        self.assertEqual(definition["name"], "hello")
+        self.assertEqual(
+            definition["options"],
+            [{"name": "who", "about": "who", "kind": "text", "required": True}],
+        )
+
+        interaction = FakeMatadorInteraction()
+        handler = native.handlers[("command", "hello")]
+        await handler(interaction, who="World")
+        self.assertEqual(callback_calls, ["World"])
+        self.assertEqual(interaction.answers, [("reply", {"content": "Hello World"})])
+
+    async def test_app_command_sync_requires_test_server_and_never_replaces_global_list(self):
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
+
+        @bot.tree.command(name="hello", description="Say hello")
+        async def hello(interaction: discord.Interaction):
+            await interaction.response.send_message("hi")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        with self.assertRaises(BridgeCompatibilityError):
+            await bot.start("token")
+        self.assertEqual(bot._native.commands.created, [])
+
+    async def test_app_command_conflicts_are_not_deleted_or_overwritten(self):
+        natives = []
+
+        def factory(token, **options):
+            native = FakeMatadorBot(token, **options)
+            native.commands.existing = [{
+                "name": "hello",
+                "about": "Different command",
+                "options": [],
+                "server_id": "test-server",
+            }]
+            natives.append(native)
+            return native
+
+        bot = commands.Bot("!", test_server="test-server", _native_factory=factory)
+
+        @bot.tree.command(name="hello", description="Say hello")
+        async def hello(interaction: discord.Interaction):
+            await interaction.response.send_message("hi")
+
+        async def setup_hook():
+            await bot.tree.sync()
+
+        bot.setup_hook = setup_hook
+        with self.assertRaises(BridgeCompatibilityError):
+            await bot.start("token")
+        self.assertEqual(natives[0].commands.created, [])
