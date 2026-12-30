@@ -2,6 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { analyzeProject, formatAnalysisReport } from "./migrator/analyzer.js";
+import { applyDiscordToMatadorMigration } from "./migrator/apply.js";
 
 function parseArgs(args) {
   const options = { command: args[0] || "help", projectPath: process.cwd(), json: false, reportPath: null };
@@ -10,6 +11,7 @@ function parseArgs(args) {
     if (value === "--from") options.from = args[++index];
     else if (value === "--to") options.to = args[++index];
     else if (value === "--json") options.json = true;
+    else if (value === "--apply") options.apply = true;
     else if (value === "--report") options.reportPath = args[++index];
     else if (!value.startsWith("-")) options.projectPath = value;
     else throw new TypeError("Unknown option: " + value);
@@ -23,10 +25,11 @@ function printHelp() {
     "",
     "Commands:",
     "  bixie-bridge inspect [project] [--json] [--report file]",
-    "  bixie-bridge migrate --from discord|matador --to discord|matador [project] [--json] [--report file]",
+    "  bixie-bridge migrate --from discord|matador --to discord|matador [project] [--apply] [--json] [--report file]",
     "",
-    "The migrate command currently runs a read-only compatibility preflight.",
-    "It does not rewrite or execute your bot source code.",
+    "Without --apply, migrate runs a read-only compatibility preflight.",
+    "With --apply, the first supported Discord.js -> Matator preparation is applied",
+    "after backing up all changed source files and package.json.",
     ""
   ].join("\n"));
 }
@@ -39,6 +42,10 @@ async function main() {
   }
   if (!["inspect", "migrate"].includes(options.command)) {
     throw new TypeError("Unknown command: " + options.command);
+  }
+
+  if (options.apply && options.command !== "migrate") {
+    throw new TypeError("--apply can only be used with the migrate command.");
   }
 
   if (options.command === "migrate") {
@@ -60,6 +67,14 @@ async function main() {
   }
   if (options.command === "migrate" && report.source_platform === "unknown") {
     report.recommendations.unshift("The requested source is " + options.from + ", but no matching SDK was identified in this project.");
+  }
+
+  if (options.apply) {
+    const application = await applyDiscordToMatadorMigration(options.projectPath, report);
+    report.migration = { ...report.migration, ...application };
+    report.recommendations.push(
+      "Run npm install or your package manager to refresh the lockfile, then review the migration report and test against a disposable Matator server."
+    );
   }
 
   if (options.reportPath) {
