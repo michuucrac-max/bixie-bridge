@@ -4,6 +4,23 @@ function asText(value, maxLength = 4000) {
   return String(value ?? "").slice(0, maxLength);
 }
 
+function mapAttachments(value) {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 10).map(item => {
+    const attachment = item && typeof item === "object" ? item : {};
+    const descriptor = {
+      ...(attachment.id !== undefined ? { id: String(attachment.id) } : {}),
+      filename: asText(attachment.name ?? attachment.filename ?? "attachment", 255),
+      content_type: asText(attachment.contentType ?? attachment.content_type ?? attachment.mime_type ?? "application/octet-stream", 255).toLowerCase()
+    };
+    if (Number.isSafeInteger(attachment.size) && attachment.size >= 0) descriptor.size = attachment.size;
+    const url = attachment.url ?? attachment.download_url;
+    if (typeof url === "string") descriptor.url = url;
+    if (typeof attachment.sha256 === "string") descriptor.sha256 = attachment.sha256.toLowerCase();
+    return descriptor;
+  });
+}
+
 function discordEmbedToMatadorCard(embed, index) {
   const warnings = [];
   const fields = Array.isArray(embed.fields) ? embed.fields.slice(0, 25).map(field => ({
@@ -48,7 +65,8 @@ export function discordMessageToMatadorCards(message) {
     warnings.push(...result.warnings);
   }
   if ((message.embeds?.length || 0) > 10) warnings.push("message_embeds_truncated");
-  if (Array.isArray(message.attachments) && message.attachments.length) warnings.push("discord_attachments_not_copied");
+  const attachments = mapAttachments(message.attachments);
+  if ((message.attachments?.length || 0) > 10) warnings.push("message_attachments_truncated");
   if (message.stickers?.size || message.stickers?.length) warnings.push("discord_stickers_not_copied");
   if (!cards.length) warnings.push("empty_or_non_text_message");
 
@@ -61,6 +79,7 @@ export function discordMessageToMatadorCards(message) {
 
   return {
     cards,
+    ...(attachments.length ? { attachments } : {}),
     metadata: {
       source_id: String(message.id ?? ""),
       source_channel_id: String(message.channelId ?? message.channel_id ?? ""),
@@ -96,7 +115,7 @@ export function matadorMessageToDiscordPayload(message) {
   const content = asText(message.content ?? message.text ?? "", 2000);
   const warnings = [];
   if ((message.cards?.length || 0) > 10) warnings.push("matador_cards_truncated");
-  if (message.attachments?.length) warnings.push("matador_attachments_not_mapped");
+  const attachments = mapAttachments(message.attachments);
   if (message.components?.length) warnings.push("matador_components_not_mapped");
   if (!content && !embeds.length) warnings.push("empty_or_non_text_message");
 
@@ -105,6 +124,7 @@ export function matadorMessageToDiscordPayload(message) {
       ...(content ? { content } : {}),
       ...(embeds.length ? { embeds } : {})
     },
+    ...(attachments.length ? { attachments } : {}),
     metadata: {
       source_id: String(message.id ?? ""),
       source_channel_id: String(message.channel_id ?? message.channelId ?? ""),
