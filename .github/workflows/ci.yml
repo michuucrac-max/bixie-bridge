@@ -29,11 +29,12 @@ jobs:
         run: |
           npm run check
           node --check examples/bixie-discord-to-matador.js
+          node --check examples/operations.js
       - name: Run JavaScript tests
         run: npm test
       - name: Check Python source and adapter example
         run: |
-          python -m py_compile examples/matator-to-discord.py examples/discordpy-to-matador.py examples/discordpy-app-commands.py examples/discordpy-ui-view.py
+          python -m py_compile examples/matator-to-discord.py examples/discordpy-to-matador.py examples/discordpy-app-commands.py examples/discordpy-ui-view.py examples/operations.py
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install --no-deps --no-build-isolation .
           python -m unittest discover -s python/tests -v
