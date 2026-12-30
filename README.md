@@ -264,6 +264,35 @@ Views must use `timeout=None` and explicit `custom_id` values. Re-register persi
 
 See [discordpy-ui-view.py](examples/discordpy-ui-view.py).
 
+## Diagnostics, queues and permission checks
+
+The operational layer now provides matching JavaScript and Python primitives:
+
+- `driver.diagnostics()` reports live Matator Gateway state, discovered server/channel counts, command-sync status, reconnect counters and recent event/log names. It never returns the bot token or message payloads.
+- `bixie-bridge doctor .` runs offline project checks and can write JSON with `--json --report bridge-doctor.json`. It does not claim to inspect a running process.
+- `KeyedTaskQueue` keeps delivery work independent by destination server, serializes each server's work, supports priority, optional pacing and bounded pending work.
+- `evaluatePermissions(platform, actual, required)` checks an effective permission bitfield supplied by the native SDK. Bridge deliberately does not guess role hierarchy or channel overwrite semantics.
+- Lifecycle helpers create protocol events for server changes, member joins/updates/leaves and reaction add/remove. Native Gateway event availability remains platform-dependent.
+
+JavaScript:
+
+~~~js
+const report = driver.diagnostics();
+const permissionCheck = evaluatePermissions("matador", member.permissions, requiredMask);
+console.log(report.connection.status, report.servers.count, permissionCheck.allowed);
+~~~
+
+Python:
+
+~~~python
+from bixie_bridge import create_diagnostic_report, evaluate_permissions
+
+report = create_diagnostic_report(platform="matador", connected=True, servers=bot.guilds)
+check = evaluate_permissions("matador", effective_permissions, required_permissions)
+~~~
+
+See [Operations and diagnostics](docs/OPERATIONS.md) for queue behavior, event contracts and limitations.
+
 ## Existing event translation layer
 
 The original SDK-neutral event layer remains available for applications that need to translate events between independently running platform clients.
