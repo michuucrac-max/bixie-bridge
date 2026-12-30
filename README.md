@@ -171,7 +171,7 @@ bot.run("MATADOR_BOT_TOKEN")
 
 From the Bridge repository checkout, run `python -m pip uninstall -y discord.py py-cord` and then `python -m pip install ".[matador]"`. After the PyPI release, the second command can be `python -m pip install "bixie-bridge[matador]"`. The old `discord.py` / `py-cord` package must be removed because both distributions own the same `discord` import namespace. Use a Matador bot token and enable Message Content in the Matador developer portal for prefix commands. `Intents` only preserves familiar source names; it does not configure Matador permissions.
 
-This is an early subset, not full API compatibility. Cogs, views/components, context menus, command groups, attachments, voice and many discord.py APIs remain unsupported and fail or require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
+This is an early subset, not full API compatibility. Cogs, prefix-command decorators, listeners and async extensions now have an initial implementation. Views/components, context menus, command groups, attachments, voice and many discord.py APIs remain unsupported and require manual adaptation. Do not run it against a production bot until the migration report and tests have been reviewed.
 
 ### Python slash commands
 
@@ -193,6 +193,28 @@ async def hello(interaction: discord.Interaction, name: str):
 For safety, slash-command sync requires an explicit `test_server` or `MATADOR_TEST_SERVER_ID`. Bridge creates missing commands one at a time. It does not call Matador's whole-list replacement endpoint, delete existing commands or overwrite a conflicting command. A conflict stops sync and must be resolved manually. Syncing after the connection starts is not supported yet.
 
 See [discordpy-app-commands.py](examples/discordpy-app-commands.py).
+
+### Cogs and extensions
+
+The prefix-command layer also supports basic cogs, listener methods and async extensions:
+
+~~~python
+from discord.ext import commands
+
+class UtilityCog(commands.Cog):
+    @commands.command()
+    async def hello(self, ctx):
+        await ctx.send("Hello from a cog!")
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        print("Utility cog ready")
+
+async def setup(bot):
+    await bot.add_cog(UtilityCog())
+~~~
+
+Load and unload extensions with `await bot.load_extension("my_extension")` and `await bot.unload_extension("my_extension")`. Cogs register their own commands/listeners and remove them when unloaded. Advanced discord.py extension features and task loops are not included yet.
 
 ## Existing event translation layer
 
