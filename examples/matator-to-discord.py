@@ -25,8 +25,8 @@ def attach_matator_to_discord(
     """
     Register a Matador message callback and return its handler.
 
-    normalize_matador_message must return a plain mapping containing at least
-    id, channel_id and optional content/cards/attachments/components.
+    normalize_matador_message must return a plain mapping containing id,
+    server_id and channel_id, plus optional content/cards/attachments/components.
     resolve_discord_channel receives (matador_server_id, matador_channel_id)
     and returns {"server_id": "...", "channel_id": "..."} or None.
     send_discord_message receives (discord_channel_id, discord_payload,
