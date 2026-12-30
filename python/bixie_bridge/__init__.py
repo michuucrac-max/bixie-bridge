@@ -1,6 +1,13 @@
 """Python helpers for the Bixie Bridge protocol."""
 
 from .protocol import create_envelope, validate_envelope
+from .discord_compat import (
+    Bot as DiscordBot,
+    Client as DiscordClient,
+    Embed as DiscordEmbed,
+    Intents as DiscordIntents,
+    BridgeCompatibilityError,
+)
 from .adapter import BridgeAdapter, EventDeduplicator
 from .messages import discord_message_to_matador_cards, matador_message_to_discord_payload
 from .permissions import (
@@ -17,6 +24,11 @@ from .translators import (
 
 __all__ = [
     "create_envelope",
+    "DiscordBot",
+    "DiscordClient",
+    "DiscordEmbed",
+    "DiscordIntents",
+    "BridgeCompatibilityError",
     "BridgeAdapter",
     "EventDeduplicator",
     "discord_message_to_matador_cards",
