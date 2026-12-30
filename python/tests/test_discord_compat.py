@@ -6,7 +6,7 @@ from pathlib import Path
 import discord
 from discord.ext import commands
 
-from bixie_bridge.discord_compat import BridgeCompatibilityError
+from bixie_bridge.discord_compat import BridgeCompatibilityError, configure_logging
 
 
 class FakeCache:
@@ -146,6 +146,36 @@ class FakeMatadorBot:
 
 
 class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
+    async def test_event_handler_failure_is_logged_and_does_not_block_other_listeners(self):
+        bot = commands.Bot("!", _native_factory=lambda token, **opts: FakeMatadorBot(token, **opts))
+        called = []
+
+        @bot.event
+        async def on_message(message):
+            raise RuntimeError("simulated listener failure")
+
+        @bot.listen("message")
+        async def after_message(message):
+            called.append(message.id)
+
+        message = discord.Message(bot, {
+            "id": "event-1",
+            "channel_id": "channel-1",
+            "content": "hello",
+            "author": {"id": "user-1", "name": "Neko"},
+        })
+        with self.assertLogs("bixie_bridge", level="ERROR"):
+            await bot._emit("on_message", message)
+        self.assertEqual(called, ["event-1"])
+
+    def test_configure_logging_writes_timestamped_bridge_logs(self):
+        import io
+
+        stream = io.StringIO()
+        logger = configure_logging("DEBUG", stream)
+        logger.info("functional logging check")
+        self.assertIn("INFO [Bixie Bridge] functional logging check", stream.getvalue())
+
     async def test_commands_events_and_simple_embeds_use_the_matador_driver(self):
         natives = []
 
