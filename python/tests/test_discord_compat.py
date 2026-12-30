@@ -504,7 +504,7 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
             await bot.start("token")
         self.assertEqual(bot._native.commands.created, [])
 
-    async def test_nonzero_shards_cannot_sync_commands(self):
+    async def test_nonzero_shards_register_local_handlers_without_remote_sync(self):
         bot = commands.Bot(
             "!",
             test_servers=["server-one"],
@@ -520,9 +520,9 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
             await bot.tree.sync()
 
         bot.setup_hook = setup_hook
-        with self.assertRaisesRegex(BridgeCompatibilityError, "Only shard 0"):
-            await bot.start("token")
+        await bot.start("token")
         self.assertEqual(bot._native.commands.created, [])
+        self.assertIn(("command", "status"), bot._native.handlers)
 
     async def test_app_command_sync_creates_only_missing_test_server_commands(self):
         natives = []
