@@ -9,12 +9,14 @@ from typing import Any, Mapping
 SPEC = "bixie-bridge"
 VERSION = 1
 PLATFORMS = {"discord", "matador"}
-RESOURCE_TYPES = {"role", "channel", "message", "member", "reaction"}
+RESOURCE_TYPES = {"server", "role", "channel", "message", "member", "reaction"}
 EVENT_TYPES = {
     "role.created", "role.updated", "role.deleted",
     "channel.created", "channel.updated", "channel.deleted",
     "message.created", "message.updated", "message.deleted",
-    "member.roles.updated",
+    "server.created", "server.updated", "server.deleted",
+    "member.joined", "member.updated", "member.left", "member.roles.updated",
+    "reaction.added", "reaction.removed",
 }
 
 
