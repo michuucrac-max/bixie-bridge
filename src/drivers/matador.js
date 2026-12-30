@@ -681,6 +681,19 @@ export class MatadorDriver {
         }
       });
 
+      socket.on("unexpected-response", (_request, response) => {
+        const status = Number(response?.statusCode) || null;
+        const error = new BridgeDriverError(
+          "Matador Gateway rejected the WebSocket handshake" +
+            (status ? " with HTTP " + status : "") + ".",
+          { operation: reconnecting ? "reconnect" : "connect" }
+        );
+        error.status = status;
+        response?.resume?.();
+        if (!settled) finish(error);
+        else this._warn("gateway_handshake_rejected", { status });
+      });
+
       socket.on("close", (code, reason) => {
         this.connected = false;
         this._stopHeartbeat();
@@ -786,10 +799,16 @@ export class MatadorDriver {
           this._reconnectAttempts = 0;
           return;
         } catch (error) {
+          const status = error?.status ?? error?.cause?.statusCode ?? error?.cause?.status;
           this._log("error", "gateway_reconnect_attempt_failed", {
             attempt,
+            status: status ?? null,
             message: error?.message || String(error)
           });
+          if (status === 401 || status === 403) {
+            this._log("error", "gateway_reconnect_stopped_for_authentication", { status });
+            break;
+          }
         }
       }
       if (!this._intentionalDisconnect && this.token) {
