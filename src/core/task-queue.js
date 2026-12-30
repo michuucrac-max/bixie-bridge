@@ -8,7 +8,7 @@ export class KeyedTaskQueue {
     if (!Number.isInteger(maxPendingPerKey) || maxPendingPerKey < 1) throw new TypeError("maxPendingPerKey must be positive.");
     if (!Number.isInteger(maxPendingTotal) || maxPendingTotal < 1) throw new TypeError("maxPendingTotal must be positive.");
     this.minIntervalMs = minIntervalMs; this.maxPendingPerKey = maxPendingPerKey; this.maxPendingTotal = maxPendingTotal;
-    this.states = new Map(); this.totalPending = 0; this.sequence = 0; this.closed = false;
+    this.states = new Map(); this.totalPending = 0; this.totalQueued = 0; this.sequence = 0; this.closed = false;
   }
   run(key, task, { priority = 0 } = {}) {
     const serverKey = String(key ?? "").trim();
@@ -21,13 +21,13 @@ export class KeyedTaskQueue {
       state = { pending: [], active: false, scheduled: false, timer: null, lastStartedAt: 0 };
       this.states.set(serverKey, state);
     }
-    if (state.pending.length + Number(state.active) >= this.maxPendingPerKey || this.totalPending >= this.maxPendingTotal) {
+    if (state.pending.length >= this.maxPendingPerKey || this.totalQueued >= this.maxPendingTotal) {
       return Promise.reject(new Error("The Bixie Bridge task queue is full."));
     }
     return new Promise((resolve, reject) => {
       state.pending.push({ task, priority, sequence: this.sequence++, resolve, reject });
       state.pending.sort((a, b) => b.priority - a.priority || a.sequence - b.sequence);
-      this.totalPending += 1; this._drain(serverKey, state);
+      this.totalPending += 1; this.totalQueued += 1; this._drain(serverKey, state);
     });
   }
   enqueue(key, task, options) { return this.run(key, task, options); }
@@ -39,6 +39,7 @@ export class KeyedTaskQueue {
       state.timer = null; state.scheduled = false;
       if (this.closed) return;
       const item = state.pending.shift();
+      if (item) this.totalQueued = Math.max(0, this.totalQueued - 1);
       if (!item) { if (!state.active) this.states.delete(key); return; }
       state.active = true; state.lastStartedAt = Date.now();
       Promise.resolve().then(item.task).then(item.resolve, item.reject).finally(() => {
@@ -66,6 +67,7 @@ export class KeyedTaskQueue {
       if (rejectPending) {
         for (const item of state.pending.splice(0)) {
           this.totalPending = Math.max(0, this.totalPending - 1);
+          this.totalQueued = Math.max(0, this.totalQueued - 1);
           item.reject(new Error("The task queue was closed before the task started."));
         }
       }
