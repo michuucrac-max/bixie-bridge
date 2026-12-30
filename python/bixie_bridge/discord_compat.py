@@ -3,6 +3,7 @@
 This is an intentionally small source facade. It currently supports basic client
 lifecycle, ready/message events, prefix commands, text replies and simple embeds.
 It does not claim full discord.py or Pycord compatibility.
+credits to nachikiu and ellie — contributor attribution, not a runtime dependency.
 """
 from __future__ import annotations
 
