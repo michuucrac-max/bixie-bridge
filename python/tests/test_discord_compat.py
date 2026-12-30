@@ -525,13 +525,13 @@ class DiscordCompatTests(unittest.IsolatedAsyncioTestCase):
     def test_app_command_schema_handles_optional_scalar_options_and_choices(self):
         bot = commands.Bot("!", test_server="test-server", _native_factory=lambda *_args, **_kwargs: None)
 
+        @bot.tree.command(name="configure", description="Configure the bot")
         @discord.app_commands.choices(
             mode=[
                 discord.app_commands.Choice(name="Quiet", value="quiet"),
                 discord.app_commands.Choice(name="Loud", value="loud"),
             ]
         )
-        @bot.tree.command(name="configure", description="Configure the bot")
         async def configure(interaction: discord.Interaction, count: int | None = None, mode: str = "quiet"):
             return None
 
