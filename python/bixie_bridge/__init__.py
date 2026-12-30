@@ -7,6 +7,7 @@ from .discord_compat import (
     Embed as DiscordEmbed,
     Intents as DiscordIntents,
     BridgeCompatibilityError,
+    configure_logging,
 )
 from .adapter import BridgeAdapter, EventDeduplicator
 from .messages import discord_message_to_matador_cards, matador_message_to_discord_payload
@@ -29,6 +30,7 @@ __all__ = [
     "DiscordEmbed",
     "DiscordIntents",
     "BridgeCompatibilityError",
+    "configure_logging",
     "BridgeAdapter",
     "EventDeduplicator",
     "discord_message_to_matador_cards",
