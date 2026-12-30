@@ -4,8 +4,8 @@ Bixie Bridge publishes normal, readable source packages under the MIT license. T
 
 ## Package targets
 
-- npm: `bixie-bridge` for Node.js 22+
-- PyPI: `bixie-bridge` for Python 3.11+
+- npm: `bixie-bridge` for Node.js 22+ (CI: 22, 24 and 26)
+- PyPI: `bixie-bridge` for Python 3.11+ (CI: 3.11 through 3.14)
 
 The JavaScript package contains the JavaScript library, protocol, docs and host examples. The Python distribution contains the Python sources and the shared permission-map data.
 
@@ -17,13 +17,13 @@ Before creating a release tag:
 2. Confirm that `bixie-bridge` is available on npm and PyPI. If either name is taken, stop and choose a distinct package name in both manifests before publishing.
 3. Create GitHub Actions environments named `npm` and `pypi`, restricted to trusted maintainers.
 4. Configure PyPI Trusted Publishing with owner `michuucrac-max`, repository `bixie-bridge`, workflow `release.yml`, and environment `pypi`. For a new PyPI project, create a pending publisher first.
-5. For the initial npm publication, create a narrowly scoped granular npm token and store it as the `NPM_TOKEN` secret in the `npm` GitHub environment. After the first successful publication, configure npm Trusted Publishing for `michuucrac-max/bixie-bridge`, workflow `release.yml`, environment `npm`, allow direct `npm publish`, then delete `NPM_TOKEN`. npm Trusted Publishing requires npm CLI 11.5.1+ and Node 22.14.0+; the release workflow pins Node 22.24.0 and installs npm 11.5.1.
+5. For the initial npm publication, create a narrowly scoped granular npm token and store it as the `NPM_TOKEN` secret in the `npm` GitHub environment. After the first successful publication, configure npm Trusted Publishing for `michuucrac-max/bixie-bridge`, workflow `release.yml`, environment `npm`, allow direct `npm publish`, then delete `NPM_TOKEN`. npm Trusted Publishing requires npm CLI 11.5.1+ and Node 22.14.0+; the current release workflow uses Node 26 and npm 12.2.3.
 
 Never paste registry tokens into chat, source files, workflow YAML or commits. The workflow uses short-lived OIDC authentication for npm after the bootstrap release and for PyPI.
 
 ## Release procedure
 
-The manifests currently use version `0.2.0`. The `release.yml` workflow runs only for tags matching `v*`, checks that the tag matches both manifests, runs tests, and publishes the JavaScript package and Python wheel/source archive.
+The manifests currently use version `0.3.0`. The `release.yml` workflow runs only for tags matching `v*`, checks that the tag matches both manifests, runs tests, and publishes the JavaScript package and Python wheel/source archive.
 
 After the first-time setup is complete, create and push a tag matching the manifests, for example:
 
