@@ -873,12 +873,17 @@ class Client:
             raise RuntimeError("Application commands can only sync after the Matador client has been created.")
         if guild is not None and guilds is not None:
             raise BridgeCompatibilityError("Pass either guild or guilds, not both.")
-        if self.shard is not None and self.shard[0] != 0:
-            raise BridgeCompatibilityError(
-                "Only shard 0 may synchronize application commands. Run command sync on shard (0, N)."
-            )
-
         self._last_app_command_tree = tree
+        if self.shard is not None and self.shard[0] != 0:
+            # Every shard needs local interaction handlers, but one process owns
+            # the shared application-command registry to avoid duplicate writes.
+            self._register_app_command_handlers(tree)
+            self.logger.info(
+                "Shard %d/%d registered local slash-command handlers; shard 0 owns remote synchronization.",
+                self.shard[0], self.shard[1],
+            )
+            return tree.get_commands()
+
         cache = getattr(self._native, "cache", None)
         known_servers = {
             str(server_id)
