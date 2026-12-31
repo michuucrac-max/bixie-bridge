@@ -11,7 +11,7 @@ npm install
 npm run start:web
 ```
 
-The server listens on `0.0.0.0` and uses the `PORT` environment variable (default `3000`). Set `TRUST_PROXY=1` only when the hosting proxy overwrites `X-Forwarded-For` with a trusted client address. The health endpoint is `/healthz`.
+The server listens on `0.0.0.0` and uses the `PORT` environment variable (default `3000`). Start it with `npm start` or `npm run start:web`. Set `TRUST_PROXY=1` only when the hosting proxy overwrites `X-Forwarded-For` with a trusted client address. Set Altare's health check path to `/healthz`.
 
 ## First supported workflow
 

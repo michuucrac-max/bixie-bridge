@@ -48,7 +48,8 @@
     "check": "node --check src/index.js && node --check src/core/task-queue.js && node --check src/core/diagnostics.js && node --check src/universal.js && node --check src/adapters/lifecycle.js && node --check src/compat/discord.js && node --check src/compat/interaction.js && node --check src/drivers/matador.js && node --check src/migrator/analyzer.js && node --check src/migrator/frameworks.js && node --check src/migrator/apply.js && node --check src/cli.js && node --check web/server.js",
     "analyze": "node ./src/cli.js inspect .",
     "test": "node --test",
-    "start:web": "node web/server.js"
+    "start:web": "node web/server.js",
+    "start": "node web/server.js"
   },
   "license": "MIT",
   "repository": {
