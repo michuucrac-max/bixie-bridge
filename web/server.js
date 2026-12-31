@@ -33,7 +33,7 @@ const SKIP_DIRS = new Set([
   ".next", ".nuxt", ".cache", "coverage", "__pycache__", ".venv",
   "venv", ".tox", ".mypy_cache", ".pytest_cache", ".bixie-bridge-backups"
 ]);
-const SAFE_ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template"]);
+const SAFE_ENV_EXAMPLES = new Set([".env.example", ".env.sample", ".env.template", ".env.bridge.example"]);
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -430,6 +430,12 @@ export function createBridgeWebServer(options = {}) {
       let ownsUploadSlot = false;
       let directory = null;
       try {
+        const origin = request.headers.origin;
+        if (origin) {
+          let originHost = "";
+          try { originHost = new URL(origin).host; } catch {}
+          if (!originHost || originHost !== request.headers.host) throw httpError(403, "La carga debe originarse en esta página.");
+        }
         if (activeUploads >= MAX_CONCURRENT_UPLOADS) throw httpError(503, "El servicio está procesando otras cargas. Inténtalo de nuevo.");
         if (sessions.size >= MAX_ACTIVE_SESSIONS) throw httpError(503, "El servicio alcanzó su capacidad temporal. Inténtalo más tarde.");
         const contentLength = Number(request.headers["content-length"] || 0);
