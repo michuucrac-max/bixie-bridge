@@ -60,3 +60,9 @@ export { serverLifecycleEvent, memberLifecycleEvent, reactionLifecycleEvent } fr
 export * from "./compat/discord.js";
 
 export { default } from "./compat/discord.js";
+
+export { detectSourceLanguage, normalizeSnippetFilename, supportedSourceLanguages } from "./migrator/language.js";
+export { translateSourcePreview } from "./migrator/translation.js";
+export { erisMessageEvent, erisChannelEvent, erisRoleEvent } from "./adapters/eris.js";
+export { discordenoMessageEvent, discordenoChannelEvent, discordenoRoleEvent } from "./adapters/discordeno.js";
+export { erisMessageToMatadorCards, discordenoMessageToMatadorCards } from "./translators/sdk-messages.js";
