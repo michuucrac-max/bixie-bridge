@@ -339,14 +339,26 @@ function renderSnippetPreview(payload) {
   const translation = payload.translation;
   document.querySelector("#snippet-preview-title").textContent =
     humanPlatform(analysis.source_platform) + " → " + humanPlatform(analysis.target_platform);
-  document.querySelector("#snippet-preview-status").textContent =
-    translation.available ? "Traducción parcial" : "Solo diagnóstico";
+  const translationLabel = translation.mode === "compatibility-facade"
+    ? "Fachada compatible"
+    : translation.available ? "Traducción parcial" : "Solo diagnóstico";
+  document.querySelector("#snippet-preview-status").textContent = translationLabel;
+  if (payload.language?.id) refreshCodeEditor(payload.language.id);
+  if (payload.analyzed_file_name && snippetFileName.value !== payload.analyzed_file_name) {
+    snippetFileName.value = payload.analyzed_file_name;
+  }
   document.querySelector("#snippet-preview-note").textContent = translation.note;
   document.querySelector("#snippet-output-title").textContent =
-    translation.available ? "Código adaptado · vista previa" : "Código original · sin cambios";
+    translation.mode === "compatibility-facade" ? "Código fuente · fachada Python"
+      : translation.available ? "Código adaptado · vista previa" : "Código original · sin cambios";
   document.querySelector("#snippet-output-count").textContent =
-    translation.available ? translation.replacements + " imports cambiados" : "0 cambios aplicados";
-  document.querySelector("#snippet-output").textContent = translation.code;
+    translation.replacements > 0 ? translation.replacements + " imports cambiados"
+      : translation.mode === "compatibility-facade" ? "Sin reescritura · API compatible parcial" : "0 cambios aplicados";
+  const language = payload.language?.id || snippetState.language || "unknown";
+  const originalPreview = document.querySelector("#snippet-source-output");
+  if (originalPreview) originalPreview.innerHTML = highlightCode(snippetInput.value, language);
+  snippetState.outputCode = String(translation.code ?? "");
+  document.querySelector("#snippet-output").innerHTML = highlightCode(snippetState.outputCode, language);
 
   const findings = document.querySelector("#snippet-findings");
   findings.replaceChildren();
@@ -467,11 +479,33 @@ consent.addEventListener("change", () => {
   }
 });
 snippetInput.addEventListener("input", () => {
+  const bytes = new TextEncoder().encode(snippetInput.value).byteLength;
   document.querySelector("#snippet-length").textContent =
-    snippetInput.value.length.toLocaleString() + " / 96 KB";
+    bytes.toLocaleString() + " B / 96 KB";
+  refreshCodeEditor();
   syncSnippetButton();
   if (snippetState.hasPreview) scheduleSnippetPreview();
 });
+snippetInput.addEventListener("scroll", alignEditorScroll, { passive: true });
+snippetExpand.addEventListener("click", () => {
+  setEditorExpanded(!snippetEditor.classList.contains("expanded"));
+});
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && snippetEditor.classList.contains("expanded")) {
+    setEditorExpanded(false);
+  }
+});
+document.querySelector("#snippet-copy-source").addEventListener("click", () => {
+  void copyCode(snippetInput.value, "Código original");
+});
+document.querySelector("#snippet-copy-output").addEventListener("click", () => {
+  if (!snippetState.outputCode) {
+    setSnippetStatus("Primero analiza el código para generar una vista previa.", "error");
+    return;
+  }
+  void copyCode(snippetState.outputCode, "Código de destino");
+});
+refreshCodeEditor();
 snippetFileName.addEventListener("change", () => {
   if (snippetState.hasPreview) scheduleSnippetPreview();
 });
