@@ -1,0 +1,2 @@
+"""Disnake application-command compatibility subset."""
+from discord.app_commands import *
