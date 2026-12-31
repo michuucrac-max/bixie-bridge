@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import yazl from "yazl";
+import {
+  createBridgeWebServer,
+  isSensitiveProjectPath,
+  normalizeArchivePath
+} from "../web/server.js";
+
+function createZip(entries) {
+  return new Promise((resolve, reject) => {
+    const zip = new yazl.ZipFile();
+    const chunks = [];
+    zip.outputStream.on("data", chunk => chunks.push(chunk));
+    zip.outputStream.once("error", reject);
+    zip.outputStream.once("end", () => resolve(Buffer.concat(chunks)));
+    for (const [name, content] of Object.entries(entries)) {
+      zip.addBuffer(Buffer.from(content), name);
+    }
+    zip.end();
+  });
+}
+
+async function withServer(callback) {
+  const directory = await mkdtemp(path.join(tmpdir(), "bixie-bridge-web-test-"));
+  const server = createBridgeWebServer({
+    storageRoot: path.join(directory, "sessions"),
+    sessionTtlMs: 60_000
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  const baseUrl = "http://127.0.0.1:" + address.port;
+  try {
+    await callback(baseUrl);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("archive path validation rejects traversal and absolute paths", () => {
+  assert.throws(() => normalizeArchivePath("../outside.js"), /salir de la carpeta/);
+  assert.throws(() => normalizeArchivePath("folder/../../outside.js"), /salir de la carpeta/);
+  assert.throws(() => normalizeArchivePath("/etc/passwd"), /ruta absoluta/);
+  assert.throws(() => normalizeArchivePath("C:\\\\Windows\\\\system.ini"), /ruta absoluta/);
+  assert.equal(normalizeArchivePath("src/main.js"), "src/main.js");
+});
+
+test("known credential files are excluded but safe examples remain", () => {
+  assert.equal(isSensitiveProjectPath(".env"), true);
+  assert.equal(isSensitiveProjectPath(".env.production"), true);
+  assert.equal(isSensitiveProjectPath(".env.example"), false);
+  assert.equal(isSensitiveProjectPath("config/private.pem"), true);
+  assert.equal(isSensitiveProjectPath("config/app.json"), false);
+});
+
+test("health endpoint responds and web assets are served", async () => {
+  await withServer(async baseUrl => {
+    const health = await fetch(baseUrl + "/healthz");
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).status, "ok");
+
+    const page = await fetch(baseUrl + "/");
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /Bixie Bridge/);
+    assert.equal(page.headers.get("x-frame-options"), "DENY");
+    assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  });
+});
+
+test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable", async () => {
+  await withServer(async baseUrl => {
+    const archive = await createZip({
+      "sample-bot/package.json": JSON.stringify({
+        name: "sample-bot",
+        version: "1.0.0",
+        dependencies: { "discord.js": "^14.0.0" }
+      }, null, 2),
+      "sample-bot/src/index.js": [
+        'import { Client } from "discord.js";',
+        "const client = new Client({ intents: [] });",
+        "client.login(process.env.BOT_TOKEN);",
+        ""
+      ].join("\n"),
+      "sample-bot/.env": "BOT_TOKEN=do-not-include"
+    });
+
+    const form = new FormData();
+    form.append("project", new Blob([archive], { type: "application/zip" }), "sample-bot.zip");
+    form.append("targetPlatform", "matador");
+
+    const upload = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await upload.json();
+    assert.equal(upload.status, 201, JSON.stringify(project));
+    assert.equal(project.analysis.source_platform, "discord");
+    assert.equal(project.can_prepare, true);
+    assert.equal(project.upload.omitted_sensitive_or_generated_files, 1);
+    assert.equal(project.analysis.project.name, "sample-bot");
+    assert.equal(typeof project.id, "string");
+
+    const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
+    const prepared = await prepare.json();
+    assert.equal(prepare.status, 200, JSON.stringify(prepared));
+    assert.equal(prepared.prepared, true);
+    assert.ok(prepared.patches.some(item => item.path === "src/index.js"));
+    assert.ok(prepared.patches.some(item => item.path === "package.json"));
+
+    const download = await fetch(baseUrl + "/api/projects/" + project.id + "/download");
+    assert.equal(download.status, 200);
+    assert.match(download.headers.get("content-type"), /application\\/zip/);
+    const output = Buffer.from(await download.arrayBuffer());
+    assert.equal(output.subarray(0, 2).toString("ascii"), "PK");
+
+    const deletion = await fetch(baseUrl + "/api/projects/" + project.id, { method: "DELETE" });
+    assert.equal(deletion.status, 200);
+    const expired = await fetch(baseUrl + "/api/projects/" + project.id);
+    assert.equal(expired.status, 404);
+  });
+});
+
+test("unsupported routes get a report without claiming automatic translation", async () => {
+  await withServer(async baseUrl => {
+    const archive = await createZip({
+      "package.json": JSON.stringify({ name: "unknown-project", dependencies: {} }),
+      "src/main.js": "export function run() { return true; }\n"
+    });
+    const form = new FormData();
+    form.append("project", new Blob([archive], { type: "application/zip" }), "unknown-project.zip");
+    form.append("targetPlatform", "discord");
+
+    const upload = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await upload.json();
+    assert.equal(upload.status, 201, JSON.stringify(project));
+    assert.equal(project.can_prepare, false);
+
+    const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
+    assert.equal(prepare.status, 409);
+    const message = await prepare.json();
+    assert.match(message.error, /solo prepara automáticamente/);
+  });
+});

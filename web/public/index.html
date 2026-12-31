@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101020">
+  <meta name="description" content="Analiza y prepara la adaptación de tu proyecto entre plataformas con Bixie Bridge.">
+  <title>Bixie Bridge — Project Translator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237c6cf2'/%3E%3Cpath d='M17 18h16c12 0 16 13 6 18 12 5 7 17-6 17H17z' fill='none' stroke='white' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Bixie Bridge, inicio">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M10 8h11c9 0 12 10 4 13 9 4 5 13-4 13H10z"/><path d="M17 8v26"/></svg>
+      </span>
+      <span class="brand-name">bixie<span>bridge</span></span>
+    </a>
+    <div class="topbar-right">
+      <span class="top-status"><span class="status-dot"></span> Sesión privada</span>
+      <a class="top-link" href="#como-funciona">Cómo funciona <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> PROJECT PORTABILITY WORKSPACE</div>
+        <h1>Tu proyecto.<br><span>Otra plataforma.</span></h1>
+        <p class="hero-lead">Bixie Bridge analiza tu código y prepara las adaptaciones compatibles para que no tengas que empezar desde cero.</p>
+        <div class="hero-meta">
+          <span><span class="tiny-check">✓</span> Análisis sin ejecutar código</span>
+          <span><span class="tiny-check">✓</span> Cambios revisables</span>
+          <span><span class="tiny-check">✓</span> Archivos temporales</span>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-a"></div>
+        <div class="orbit orbit-b"></div>
+        <div class="art-node node-source"><span class="node-icon">⌘</span><small>PROJECT</small></div>
+        <div class="art-core"><span>B</span><i></i></div>
+        <div class="art-node node-target"><span class="node-icon">↗</span><small>BRIDGE</small></div>
+        <div class="art-particle particle-a"></div>
+        <div class="art-particle particle-b"></div>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="Espacio de trabajo">
+      <div class="workspace-heading">
+        <div>
+          <div class="section-kicker">01 / NUEVO PROYECTO</div>
+          <h2>Prepara tu proyecto</h2>
+        </div>
+        <div class="beta-tag">BETA <span>0.5</span></div>
+      </div>
+
+      <form id="upload-form" class="upload-card">
+        <div class="upload-topline">
+          <div class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>
+          </div>
+          <div>
+            <h3>Sube el archivo del proyecto</h3>
+            <p>Selecciona un ZIP de tu proyecto. No necesitas conectar GitHub.</p>
+          </div>
+        </div>
+
+        <label class="dropzone" id="dropzone" for="project-file">
+          <input id="project-file" name="project" type="file" accept=".zip,application/zip">
+          <span class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 36 36"><path d="M10 4h11l7 7v20H10z"/><path d="M21 4v8h7M14 20h10M14 25h8"/></svg>
+          </span>
+          <strong id="file-title">Arrastra tu proyecto aquí</strong>
+          <span id="file-subtitle">o <span class="browse-text">explora tus archivos</span></span>
+          <span class="file-limit">ZIP · máximo 25 MB</span>
+        </label>
+
+        <div class="form-options">
+          <label class="field-label" for="target-platform">Plataforma de destino</label>
+          <div class="select-wrap">
+            <select id="target-platform" name="targetPlatform">
+              <option value="matador">Matator</option>
+              <option value="discord">Discord (solo diagnóstico en esta versión)</option>
+            </select>
+            <span aria-hidden="true">⌄</span>
+          </div>
+          <p class="field-hint">La primera preparación automática disponible es Discord.js → Matator. El resto de rutas genera un diagnóstico de compatibilidad.</p>
+        </div>
+
+        <label class="consent-row">
+          <input id="upload-consent" type="checkbox" required>
+          <span>Confirmo que tengo permiso para compartir este proyecto y que he retirado los tokens, contraseñas y demás datos confidenciales.</span>
+        </label>
+
+        <button id="analyze-button" class="primary-button" type="submit" disabled>
+          <span>Analizar proyecto</span><span class="button-arrow" aria-hidden="true">↗</span>
+        </button>
+        <p id="upload-status" class="inline-status" role="status" aria-live="polite"></p>
+      </form>
+
+      <section id="results" class="results-card" hidden aria-live="polite">
+        <div class="results-head">
+          <div>
+            <div class="section-kicker">02 / INFORME DE COMPATIBILIDAD</div>
+            <h2 id="result-project-name">Proyecto analizado</h2>
+            <p id="result-summary" class="result-summary"></p>
+          </div>
+          <span id="result-status" class="result-pill">Analizado</span>
+        </div>
+
+        <div class="metrics-grid" id="metrics-grid"></div>
+
+        <div class="result-section">
+          <div class="result-section-heading">
+            <h3>Capacidades detectadas</h3>
+            <span id="feature-count" class="muted-count"></span>
+          </div>
+          <div id="features-list" class="features-list"></div>
+        </div>
+
+        <div id="migration-panel" class="migration-panel">
+          <div class="migration-copy">
+            <div class="section-kicker">03 / ADAPTACIÓN</div>
+            <h3 id="migration-title">Preparación disponible</h3>
+            <p id="migration-description">Revisaremos los cambios que Bridge puede aplicar sin ejecutar tu proyecto.</p>
+          </div>
+          <button id="prepare-button" class="secondary-button" type="button">
+            Preparar adaptación <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <div id="patches-section" class="patches-section" hidden>
+          <div class="result-section-heading">
+            <div>
+              <div class="section-kicker">04 / REVISIÓN DE CAMBIOS</div>
+              <h3>Esto es lo que cambiará</h3>
+            </div>
+            <span id="patch-count" class="muted-count"></span>
+          </div>
+          <div id="patches-list" class="patches-list"></div>
+        </div>
+
+        <div class="download-row">
+          <div class="download-copy">
+            <strong id="download-title">Descarga tu proyecto</strong>
+            <span id="download-description">Incluye el informe de compatibilidad. Los archivos de secretos conocidos se excluyen.</span>
+          </div>
+          <button id="download-button" class="primary-button download-button" type="button">
+            <span>Descargar ZIP</span><span class="button-arrow" aria-hidden="true">↓</span>
+          </button>
+        </div>
+        <div class="session-row">
+          <span id="expiry-label">Esta sesión se eliminará automáticamente en 45 minutos.</span>
+          <button id="delete-session" class="text-button" type="button">Eliminar proyecto ahora</button>
+        </div>
+      </section>
+
+      <div class="privacy-note">
+        <span class="privacy-icon" aria-hidden="true">⌑</span>
+        <p><strong>Tu código no se ejecuta.</strong> El ZIP se procesa temporalmente y se elimina automáticamente. Los archivos .env y claves comunes se excluyen del resultado, pero no podemos detectar todos los secretos: revísalos antes de subirlo.</p>
+      </div>
+    </section>
+
+    <section id="como-funciona" class="how-section">
+      <div class="section-kicker">EL PROCESO</div>
+      <h2>De tu código a una nueva base</h2>
+      <div class="steps-grid">
+        <article class="step-card"><span class="step-number">01</span><h3>Subir</h3><p>Envía una copia ZIP del proyecto que quieres adaptar.</p></article>
+        <article class="step-card"><span class="step-number">02</span><h3>Analizar</h3><p>Detectamos dependencias, frameworks y funciones específicas de cada plataforma.</p></article>
+        <article class="step-card"><span class="step-number">03</span><h3>Revisar</h3><p>Preparamos solo los cambios compatibles y mostramos el diff antes de descargar.</p></article>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <a class="brand footer-brand" href="/"><span class="brand-mark small"><svg viewBox="0 0 40 40"><path d="M10 8h11c9 0 12 10 4 13 9 4 5 13-4 13H10z"/><path d="M17 8v26"/></svg></span><span class="brand-name">bixie<span>bridge</span></span></a>
+      <span>Construido para mover proyectos con cuidado.</span>
+      <span class="footer-version">BIXIE BRIDGE · WEB BETA</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Bixie Bridge web workspace
+
+The web workspace is an upload-and-review layer on top of the existing Bixie Bridge analyser and migration preparation code. It does not replace the CLI.
+
+## Run locally
+
+Requirements: Node.js 22 or newer.
+
+```bash
+npm install
+npm run start:web
+```
+
+The server listens on `0.0.0.0` and uses the `PORT` environment variable (default `3000`). Set `TRUST_PROXY=1` only when the hosting proxy overwrites `X-Forwarded-For` with a trusted client address. The health endpoint is `/healthz`.
+
+## First supported workflow
+
+1. Upload one project ZIP (maximum 25 MB).
+2. Bridge extracts it with archive path, symlink, file-count and expanded-size checks.
+3. The existing static analyser reports SDKs, source files and platform-specific features.
+4. For a detected JavaScript project using discord.js with Matator selected, the web workspace can run the current preparation step: rewrite supported import specifiers and update `package.json`.
+5. Review the file diffs and download a ZIP with the report.
+
+This is **not yet a complete Discord.js-to-Matator API translation**. It does not convert every event, command, permission, interaction, voice feature or external integration. Other source/target combinations currently receive a compatibility report only. The project code is never run by the web server.
+
+## Upload handling and privacy
+
+- Compressed upload limit: 25 MB.
+- Expanded project limit: 120 MB; maximum 4,000 ZIP entries and 16 MB per file.
+- Temporary session expiry: 45 minutes.
+- Upload concurrency and per-IP upload rate are bounded in process memory.
+- `.git`, dependency folders, common build outputs and known secret files are skipped.
+- `.env.example`, `.env.sample` and `.env.template` are allowed; actual `.env*` files, private-key files, common credential files and package authentication files are excluded.
+- Output contains `BIXIE-BRIDGE-REPORT.json` and excludes the temporary backup directory.
+
+Users must remove tokens, passwords, credentials and private data before upload. File-name filtering cannot detect every secret embedded inside source code, JSON, logs or other ordinary files. Do not upload projects unless you have permission to process them.
+
+The upload session is an unguessable capability URL kept in the browser's session storage, not an account system. No project database or persistent object store is configured. Sessions are held in process memory and temporary files; a service restart invalidates them. Run a single instance until shared session storage and authentication are implemented.
+
+## Altare deployment
+
+Create a Node.js application from the `main` branch of this repository and configure:
+
+| Setting | Value |
+| --- | --- |
+| Node version | 22 or newer |
+| Install command | `npm install --omit=dev --no-audit --no-fund` |
+| Start command | `npm run start:web` |
+| Bind address | `0.0.0.0` |
+| Port | Use the `PORT` environment variable provided by the host |
+
+After the application is running and its assigned service hostname responds at `/healthz`, add `bixie-bridge.go.altare.global` as an HTTPS domain in the Altare application networking settings. The hostname is the requested destination; this repository change does not reserve or activate it. Verify the host's domain and TLS status before sharing the URL.
+
+Keep the web service on one instance and use HTTPS. Do not expose a public upload service before reviewing its rate limits, storage lifecycle and acceptable-use/privacy notices. Add authentication and shared private storage before enabling multiple instances or persistent project history.
+
+## API
+
+- `GET /healthz`: service health.
+- `POST /api/projects`: multipart upload; file field `project`, optional `targetPlatform` (`matador` or `discord`).
+- `GET /api/projects/:id`: retrieve the temporary analysis session.
+- `POST /api/projects/:id/prepare`: run the currently supported preparation, when eligible.
+- `GET /api/projects/:id/download`: download the project copy and analysis report.
+- `DELETE /api/projects/:id`: immediately remove a temporary session.
+
+The API uses no cookies or cross-origin access. A random 256-bit session identifier is required to access a project session.
