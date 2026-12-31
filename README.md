@@ -366,3 +366,15 @@ Documentation:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Web workspace
+
+Bixie Bridge includes a small web workspace for private ZIP-based project analysis:
+
+- Start it with \`npm run start:web\` (Node.js 22+; listens on \`0.0.0.0\` and \`PORT\`).
+- Uploads are temporary and session-based; the service does not execute submitted project code.
+- Known secret files such as \`.env\`, private keys and package authentication files are excluded from the output ZIP. Users must still remove secrets embedded in source or other files before uploading.
+- The first automatic preparation is limited to supported discord.js -> Matator import and manifest updates. It is not a complete API translator; every generated diff must be reviewed and the result tested separately.
+
+Deployment and hosting notes: [Web workspace guide](docs/WEB.md).
