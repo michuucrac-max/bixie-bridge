@@ -42,7 +42,7 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 where = ["python"]
-include = ["bixie_bridge*", "discord*"]
+include = ["bixie_bridge*", "discord*", "nextcord*", "disnake*"]
 
 [tool.setuptools.package-data]
 bixie_bridge = ["data/*.json", "CREDITS.md"]
