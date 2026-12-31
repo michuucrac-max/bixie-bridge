@@ -13,10 +13,9 @@ import yauzl from "yauzl";
 import yazl from "yazl";
 import { createTwoFilesPatch } from "diff";
 import { analyzeProject } from "../src/migrator/analyzer.js";
-import {
-  applyDiscordToMatadorMigration,
-  previewDiscordToMatadorSource
-} from "../src/migrator/apply.js";
+import { applyDiscordToMatadorMigration } from "../src/migrator/apply.js";
+import { detectSourceLanguage, normalizeSnippetFilename, supportedSourceLanguages } from "../src/migrator/language.js";
+import { translateSourcePreview } from "../src/migrator/translation.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, "public");
@@ -491,47 +490,41 @@ export function createBridgeWebServer(options = {}) {
           throw httpError(413, "El código supera el límite de 96 KB.");
         }
         const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "snippet.js";
-        const extension = path.extname(fileName).toLowerCase();
-        const allowedExtensions = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py"]);
         if (
           !fileName || fileName.length > 80 || path.basename(fileName) !== fileName ||
-          !/^[a-zA-Z0-9._-]+$/.test(fileName) || !allowedExtensions.has(extension)
+          !/^[a-zA-Z0-9._-]+$/.test(fileName)
         ) {
-          throw httpError(400, "Usa un nombre sencillo con extensión .js, .ts o .py.");
+          throw httpError(400, "Usa un nombre de archivo sencillo, sin carpetas ni caracteres especiales.");
+        }
+        const acceptedExtensions = new Set([
+          ...supportedSourceLanguages().map(language => language.extension),
+          ".mjs", ".cjs", ".htm", ".kts"
+        ]);
+        const originalExtension = path.extname(fileName).toLowerCase();
+        if (!acceptedExtensions.has(originalExtension)) {
+          throw httpError(400, "La extensión del archivo no está admitida. Bridge reconoce JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS y JSON.");
         }
         const targetPlatform = body.targetPlatform;
         if (!["discord", "matador"].includes(targetPlatform)) {
           throw httpError(400, "Selecciona una plataforma de destino válida.");
         }
 
+        const language = detectSourceLanguage(code, fileName);
+        const effectiveFileName = language.extension_mismatch
+          ? normalizeSnippetFilename(fileName, language)
+          : fileName;
         directory = await mkdtemp(path.join(tmpdir(), "bixie-bridge-snippet-"));
-        await writeFile(path.join(directory, fileName), code, { flag: "wx", mode: 0o600 });
+        await writeFile(path.join(directory, effectiveFileName), code, { flag: "wx", mode: 0o600 });
         const analysis = await analyzeProject(directory, { targetPlatform });
         analysis.project.name = fileName;
+        analysis.detected_language = language;
 
-        const canTranslate = targetPlatform === "matador" &&
-          analysis.source_platform === "discord" &&
-          analysis.detected_sdks?.discord_js === true;
-        let translation = {
-          available: false,
-          code,
-          replacements: 0,
-          note: "Esta ruta no tiene una conversión automática disponible. Bridge muestra el diagnóstico, pero conserva el código original como referencia."
-        };
-        if (canTranslate) {
-          const preview = previewDiscordToMatadorSource(code);
-          translation = {
-            available: preview.replacements > 0,
-            code: preview.output,
-            replacements: preview.replacements,
-            note: preview.replacements > 0
-              ? "Vista previa parcial: Bridge cambió únicamente los imports discord.js compatibles. Las llamadas de API, comandos, permisos y demás lógica específica todavía necesitan adaptación y revisión."
-              : "Se detectó discord.js, pero este fragmento no contiene imports que la preparación actual pueda reescribir. No se modificó el código."
-          };
-        }
+        const translation = translateSourcePreview({ code, analysis, targetPlatform, language });
         sendJson(response, 200, {
           analysis: publicReport(analysis),
-          translation
+          translation,
+          language,
+          analyzed_file_name: effectiveFileName
         });
       } catch (error) {
         sendJson(response, error.status || 400, { error: error.message || "No se pudo analizar el fragmento." });
