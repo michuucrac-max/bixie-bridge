@@ -13,7 +13,7 @@ npm run start:web
 
 The server listens on `0.0.0.0` and uses the `PORT` environment variable (default `3000`). Start it with `npm start` or `npm run start:web`. Set `TRUST_PROXY=1` only when the hosting proxy overwrites `X-Forwarded-For` with a trusted client address. Set Altare's health check path to `/healthz`.
 
-## First supported workflow
+## Project ZIP workflow
 
 1. Upload one project ZIP (maximum 25 MB).
 2. Bridge extracts it with archive path, symlink, file-count and expanded-size checks.
@@ -21,7 +21,15 @@ The server listens on `0.0.0.0` and uses the `PORT` environment variable (defaul
 4. For a detected JavaScript project using discord.js with Matator selected, the web workspace can run the current preparation step: rewrite supported import specifiers and update `package.json`.
 5. Review the file diffs and download a ZIP with the report.
 
-This is **not yet a complete Discord.js-to-Matator API translation**. It does not convert every event, command, permission, interaction, voice feature or external integration. Other source/target combinations currently receive a compatibility report only. The project code is never run by the web server.
+This is **not yet a complete Discord.js-to-Matador API translation**. It does not convert every event, command, permission, interaction, voice feature or external integration. The project code is never run by the web server.
+
+## Pasted-code editor and preview
+
+The snippet editor accepts JavaScript, JSX, TypeScript, TSX, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS and JSON. It detects likely language from source signatures and file extension, and corrects a conflicting file extension when the code provides a strong signal. The larger editor includes line numbers, local syntax highlighting, scroll synchronization and an expanded editing mode.
+
+The preview displays original and destination code side by side and allows either side to be copied. For discord.js → Matador it currently changes only recognized package imports to the Bridge compatibility entry point. For Python discord.py-family code, it may recommend the partial Python compatibility facade without rewriting the source. For other languages or target routes, it preserves the original code and returns a diagnostic rather than fabricating a conversion.
+
+**Language detection is not SDK support.** Java, C#, Go, Rust, PHP and Lua snippets can be recognized and inspected, but they do not yet have general runtime adapters for bot migration.
 
 ## Upload handling and privacy
 
