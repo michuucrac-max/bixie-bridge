@@ -204,7 +204,7 @@ function receiveZipUpload(request, destination) {
 
     let parser;
     try {
-      parser = Busboy({
+      parser = new Busboy({
         headers: request.headers,
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 2, parts: 3 }
       });
@@ -216,14 +216,14 @@ function receiveZipUpload(request, destination) {
     parser.on("field", (name, value) => {
       if (name === "targetPlatform") fields.targetPlatform = value;
     });
-    parser.on("file", (fieldName, file, info) => {
+    parser.on("file", (fieldName, file, filename, encoding, mimeType) => {
       if (fieldName !== "project" || fileSeen) {
         failure = httpError(400, "Envía un único archivo ZIP en el campo project.");
         file.resume();
         return;
       }
       fileSeen = true;
-      fileName = path.basename(info?.filename || "project.zip");
+      fileName = path.basename(filename || "project.zip");
       if (!fileName.toLowerCase().endsWith(".zip")) {
         failure = httpError(400, "Por ahora solo aceptamos proyectos en formato .zip.");
         file.resume();
@@ -239,7 +239,7 @@ function receiveZipUpload(request, destination) {
     parser.on("fieldsLimit", () => { failure = httpError(400, "La solicitud contiene demasiados campos."); });
     parser.on("partsLimit", () => { failure = httpError(400, "La solicitud contiene demasiadas partes."); });
     parser.once("error", error => reject(error));
-    parser.once("close", async () => {
+    parser.once("finish", async () => {
       try {
         await fileWrite;
         if (failure) throw failure;
