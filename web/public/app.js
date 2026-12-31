@@ -15,9 +15,135 @@ const snippetFileName = document.querySelector("#snippet-filename");
 const snippetButton = document.querySelector("#analyze-snippet");
 const snippetStatus = document.querySelector("#snippet-status");
 const snippetPreview = document.querySelector("#snippet-preview");
-const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "" };
+const snippetGutter = document.querySelector("#snippet-gutter");
+const snippetHighlight = document.querySelector("#snippet-highlight");
+const snippetDetectedLanguage = document.querySelector("#snippet-detected-language");
+const snippetEditor = document.querySelector("#snippet-editor");
+const snippetExpand = document.querySelector("#snippet-expand");
+const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown" };
 const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+const LANGUAGE_KEYWORDS = {
+  javascript: new Set(["const","let","var","function","return","async","await","new","class","extends","import","from","export","default","if","else","throw","try","catch","for","while","switch","case","break","true","false","null","undefined"]),
+  typescript: new Set(["const","let","var","function","return","async","await","new","class","extends","implements","interface","type","import","from","export","default","if","else","throw","try","catch","for","while","true","false","null","undefined","public","private"]),
+  python: new Set(["def","class","return","async","await","import","from","as","if","elif","else","for","while","in","not","and","or","try","except","finally","with","pass","raise","True","False","None","self","lambda"]),
+  java: new Set(["public","private","protected","static","final","void","class","interface","extends","implements","new","return","if","else","for","while","try","catch","throw","import","package","this","true","false","null"]),
+  kotlin: new Set(["fun","val","var","class","object","interface","suspend","return","if","else","when","for","while","try","catch","import","package","this","true","false","null"]),
+  csharp: new Set(["using","namespace","public","private","protected","static","async","await","class","interface","return","if","else","for","foreach","while","new","var","true","false","null"]),
+  go: new Set(["package","import","func","var","const","type","struct","interface","return","if","else","for","range","go","defer","select","case","true","false","nil"]),
+  rust: new Set(["fn","let","mut","pub","use","mod","struct","enum","impl","trait","async","await","return","if","else","match","loop","while","for","true","false","Some","None"]),
+  php: new Set(["function","class","public","private","protected","static","return","if","else","foreach","while","new","use","namespace","true","false","null"]),
+  lua: new Set(["local","function","return","if","then","elseif","else","end","for","while","do","repeat","until","in","not","and","or","true","false","nil"])
+};
+
+function escapeCode(value) {
+  return String(value).replace(/[&<>"]/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+  })[character]);
+}
+
+function quickDetectLanguage(code) {
+  const source = String(code || "");
+  if (/(?:from\s+(?:discord|nextcord|disnake)\b|import\s+(?:discord|nextcord|disnake)\b|async\s+def\s+|@(?:bot|client)\.(?:event|command))/.test(source)) return "python";
+  if (/<\?php/.test(source)) return "php";
+  if (/(?:use\s+(?:serenity|twilight)::|#\[tokio::main\]|fn\s+main\s*\()/.test(source)) return "rust";
+  if (/(?:package\s+main\s*\n|func\s+main\s*\()/.test(source)) return "go";
+  if (/(?:using\s+Discord\.[\w.]+\s*;|namespace\s+\w+;)/.test(source)) return "csharp";
+  if (/(?:import\s+net\.dv8tion\.|public\s+class\s+\w+)/.test(source)) return "java";
+  if (/(?:suspend\s+fun\s+|fun\s+main\s*\()/.test(source)) return "kotlin";
+  if (/(?:<!doctype\s+html|<html(?:\s|>))/i.test(source)) return "html";
+  if (/^\s*[\[{][\s\S]*[\]}]\s*$/.test(source)) return "json";
+  if (/(?:from\s+["']discord\.js["']|require\s*\(\s*["']discord\.js["']|\b(?:const|let|var)\s+\w+\s*=|client\.on\s*\()/.test(source)) return "javascript";
+  const extension = snippetFileName ? (snippetFileName.value.toLowerCase().match(/\.[a-z0-9]+$/) || [])[0] || "" : "";
+  return ({
+    ".js":"javascript",".mjs":"javascript",".cjs":"javascript",".jsx":"javascript",
+    ".ts":"typescript",".tsx":"typescript",".py":"python",".java":"java",".kt":"kotlin",
+    ".cs":"csharp",".go":"go",".rs":"rust",".php":"php",".lua":"lua",
+    ".html":"html",".htm":"html",".css":"css",".json":"json"
+  })[extension] || "unknown";
+}
+
+function highlightCode(source, language = "unknown") {
+  const code = String(source || "");
+  if (!code) return " ";
+  const keywords = LANGUAGE_KEYWORDS[language] || LANGUAGE_KEYWORDS.javascript;
+  const tokenPattern = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b/g;
+  let result = "";
+  let cursor = 0;
+  for (const match of code.matchAll(tokenPattern)) {
+    const token = match[0];
+    const index = match.index ?? 0;
+    result += escapeCode(code.slice(cursor, index));
+    let kind = "";
+    if (token.startsWith("//") || token.startsWith("#") || token.startsWith("/*")) kind = "comment";
+    else if (/^["'\x60]/.test(token)) kind = "string";
+    else if (/^\d/.test(token)) kind = "number";
+    else if (keywords.has(token)) kind = "keyword";
+    else if (/^\w/.test(token) && /^\s*\(/.test(code.slice(index + token.length))) kind = "function";
+    result += kind ? '<span class="tok-' + kind + '">' + escapeCode(token) + "</span>" : escapeCode(token);
+    cursor = index + token.length;
+  }
+  result += escapeCode(code.slice(cursor));
+  return result;
+}
+
+function refreshCodeEditor(language = null) {
+  const code = snippetInput.value;
+  const detected = language || quickDetectLanguage(code);
+  snippetState.language = detected;
+  if (snippetDetectedLanguage) {
+    const labels = {
+      javascript:"JavaScript", jsx:"JSX", typescript:"TypeScript", tsx:"TSX", python:"Python",
+      java:"Java", kotlin:"Kotlin", csharp:"C#", go:"Go", rust:"Rust", php:"PHP",
+      lua:"Lua", html:"HTML", css:"CSS", json:"JSON", unknown:"Lenguaje sin detectar"
+    };
+    snippetDetectedLanguage.textContent = labels[detected] || "Lenguaje sin detectar";
+  }
+  if (snippetHighlight) snippetHighlight.innerHTML = highlightCode(code, detected);
+  if (snippetGutter) {
+    const lineCount = Math.max(1, code.split("\n").length);
+    snippetGutter.textContent = Array.from({ length: lineCount }, (_, index) => String(index + 1)).join("\n");
+  }
+  alignEditorScroll();
+}
+
+function alignEditorScroll() {
+  if (!snippetInput || !snippetHighlight || !snippetGutter) return;
+  const offset = "translate(" + (-snippetInput.scrollLeft) + "px," + (-snippetInput.scrollTop) + "px)";
+  snippetHighlight.style.transform = offset;
+  snippetGutter.style.transform = "translateY(" + (-snippetInput.scrollTop) + "px)";
+}
+
+async function copyCode(value, description) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(value);
+    } else {
+      const temporary = document.createElement("textarea");
+      temporary.value = value;
+      temporary.style.position = "fixed";
+      temporary.style.opacity = "0";
+      document.body.append(temporary);
+      temporary.select();
+      const copied = document.execCommand("copy");
+      temporary.remove();
+      if (!copied) throw new Error("El navegador no permitió copiar el código.");
+    }
+    setSnippetStatus(description + " copiado.", "success");
+  } catch (error) {
+    setSnippetStatus(error.message || "No se pudo copiar el código.", "error");
+  }
+}
+
+function setEditorExpanded(expanded) {
+  snippetEditor.classList.toggle("expanded", expanded);
+  document.body.classList.toggle("editor-open", expanded);
+  snippetExpand.setAttribute("aria-pressed", String(expanded));
+  snippetExpand.textContent = expanded ? "Cerrar editor (Esc)" : "Ampliar editor";
+  if (expanded) snippetInput.focus();
+}
+
 
 function setStatus(message, kind = "") {
   uploadStatus.textContent = message;
