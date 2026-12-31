@@ -79,6 +79,44 @@
           <span class="file-limit">ZIP · máximo 25 MB</span>
         </label>
 
+        <div class="snippet-entry">
+          <div class="snippet-divider"><span>O pega código directamente</span></div>
+          <div class="snippet-intro">
+            <div>
+              <h3>Vista previa de traducción</h3>
+              <p>Pega un archivo o fragmento. Tras el primer análisis, la vista previa se actualizará al editarlo.</p>
+            </div>
+            <span class="snippet-mode">EN VIVO</span>
+          </div>
+          <label class="field-label" for="snippet-filename">Nombre del archivo</label>
+          <input id="snippet-filename" class="snippet-filename" type="text" value="snippet.js" maxlength="80" spellcheck="false">
+          <label class="field-label snippet-code-label" for="snippet-code">Código de origen</label>
+          <textarea id="snippet-code" class="snippet-code" rows="10" maxlength="96000" spellcheck="false" placeholder='import { Client } from "discord.js";&#10;&#10;const client = new Client({ intents: [] });'></textarea>
+          <div class="snippet-toolbar">
+            <span id="snippet-length">0 / 96 KB</span>
+            <button id="analyze-snippet" class="secondary-button" type="button" disabled>
+              <span>Analizar y traducir</span><span aria-hidden="true">→</span>
+            </button>
+          </div>
+          <p id="snippet-status" class="inline-status" role="status" aria-live="polite"></p>
+          <section id="snippet-preview" class="snippet-preview" hidden aria-live="polite">
+            <div class="snippet-preview-head">
+              <div>
+                <div class="section-kicker">PREVISUALIZACIÓN</div>
+                <h3 id="snippet-preview-title">Origen → destino</h3>
+              </div>
+              <span id="snippet-preview-status" class="result-pill">Diagnóstico</span>
+            </div>
+            <p id="snippet-preview-note" class="snippet-preview-note"></p>
+            <div id="snippet-findings" class="snippet-findings"></div>
+            <div class="snippet-output-head">
+              <h4 id="snippet-output-title">Código de destino</h4>
+              <span id="snippet-output-count" class="muted-count"></span>
+            </div>
+            <pre class="snippet-output"><code id="snippet-output"></code></pre>
+          </section>
+        </div>
+
         <div class="form-options">
           <label class="field-label" for="target-platform">Plataforma de destino</label>
           <div class="select-wrap">
@@ -93,7 +131,7 @@
 
         <label class="consent-row">
           <input id="upload-consent" type="checkbox" required>
-          <span>Confirmo que tengo permiso para compartir este proyecto y que he retirado los tokens, contraseñas y demás datos confidenciales.</span>
+          <span>Confirmo que tengo permiso para compartir este proyecto o fragmento y que he retirado tokens, contraseñas y demás datos confidenciales.</span>
         </label>
 
         <button id="analyze-button" class="primary-button" type="submit" disabled>
@@ -161,7 +199,7 @@
 
       <div class="privacy-note">
         <span class="privacy-icon" aria-hidden="true">⌑</span>
-        <p><strong>Tu código no se ejecuta.</strong> El ZIP se procesa temporalmente y se elimina automáticamente. Los archivos .env y claves comunes se excluyen del resultado, pero no podemos detectar todos los secretos: revísalos antes de subirlo.</p>
+        <p><strong>Tu código no se ejecuta.</strong> Los ZIP y fragmentos pegados se analizan temporalmente; el contenido del fragmento se elimina al terminar la vista previa. Los archivos .env y claves comunes se excluyen de los ZIP, pero no podemos detectar todos los secretos: revísalos antes de compartirlos.</p>
       </div>
     </section>
 
@@ -169,7 +207,7 @@
       <div class="section-kicker">EL PROCESO</div>
       <h2>De tu código a una nueva base</h2>
       <div class="steps-grid">
-        <article class="step-card"><span class="step-number">01</span><h3>Subir</h3><p>Envía una copia ZIP del proyecto que quieres adaptar.</p></article>
+        <article class="step-card"><span class="step-number">01</span><h3>Subir o pegar</h3><p>Envía un ZIP completo o pega un fragmento para analizarlo directamente.</p></article>
         <article class="step-card"><span class="step-number">02</span><h3>Analizar</h3><p>Detectamos dependencias, frameworks y funciones específicas de cada plataforma.</p></article>
         <article class="step-card"><span class="step-number">03</span><h3>Revisar</h3><p>Preparamos solo los cambios compatibles y mostramos el diff antes de descargar.</p></article>
       </div>

@@ -29,6 +29,12 @@ function rewriteDiscordImports(source) {
   return { output, replacements };
 }
 
+/** Read-only preview of the Discord.js import rewrite currently supported by Bridge. */
+export function previewDiscordToMatadorSource(source) {
+  if (typeof source !== "string") throw new TypeError("Source code must be a string.");
+  return rewriteDiscordImports(source);
+}
+
 function updateManifest(manifest) {
   const next = structuredClone(manifest);
   let removedDiscordDependency = false;

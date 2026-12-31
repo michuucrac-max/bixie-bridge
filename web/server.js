@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import {
-  lstat, mkdir, mkdtemp, readFile, readdir, rm, stat
+  lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile
 } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -13,12 +13,18 @@ import yauzl from "yauzl";
 import yazl from "yazl";
 import { createTwoFilesPatch } from "diff";
 import { analyzeProject } from "../src/migrator/analyzer.js";
-import { applyDiscordToMatadorMigration } from "../src/migrator/apply.js";
+import {
+  applyDiscordToMatadorMigration,
+  previewDiscordToMatadorSource
+} from "../src/migrator/apply.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, "public");
 const DEFAULT_STORAGE_ROOT = path.join(tmpdir(), "bixie-bridge-web");
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_SNIPPET_BODY_BYTES = 128 * 1024;
+const MAX_SNIPPET_CODE_BYTES = 96 * 1024;
+const MAX_SNIPPET_REQUESTS_PER_WINDOW = 30;
 const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 const MAX_TOTAL_UNPACKED_BYTES = 120 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 4000;
@@ -48,6 +54,21 @@ function sendJson(response, status, value) {
     "Cache-Control": "no-store"
   });
   response.end(JSON.stringify(value));
+}
+
+async function receiveJsonBody(request, maxBytes) {
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    totalBytes += chunk.length;
+    if (totalBytes > maxBytes) throw httpError(413, "El contenido supera el límite permitido.");
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw httpError(400, "El cuerpo de la solicitud no contiene JSON válido.");
+  }
 }
 
 function applySecurityHeaders(response) {
@@ -377,15 +398,15 @@ function downloadProject(response, session) {
   });
 }
 
-function createRateLimiter() {
+function createRateLimiter(maxAttempts = MAX_UPLOADS_PER_WINDOW, limitMessage = "Has alcanzado el límite temporal de cargas. Inténtalo más tarde.") {
   const attempts = new Map();
   return function checkRateLimit(ip) {
     const now = Date.now();
     const previous = attempts.get(ip) || [];
     const recent = previous.filter(timestamp => now - timestamp < RATE_WINDOW_MS);
-    if (recent.length >= MAX_UPLOADS_PER_WINDOW) {
+    if (recent.length >= maxAttempts) {
       attempts.set(ip, recent);
-      throw httpError(429, "Has alcanzado el límite temporal de cargas. Inténtalo más tarde.");
+      throw httpError(429, limitMessage);
     }
     recent.push(now);
     attempts.set(ip, recent);
@@ -402,7 +423,12 @@ export function createBridgeWebServer(options = {}) {
   const sessionTtlMs = options.sessionTtlMs || SESSION_TTL_MS;
   const sessions = new Map();
   const rateLimit = createRateLimiter();
+  const snippetRateLimit = createRateLimiter(
+    MAX_SNIPPET_REQUESTS_PER_WINDOW,
+    "Has alcanzado el límite temporal de análisis de fragmentos. Inténtalo más tarde."
+  );
   let activeUploads = 0;
+  let activeSnippetPreviews = 0;
 
   async function removeSession(id, session) {
     sessions.delete(id);
@@ -424,6 +450,95 @@ export function createBridgeWebServer(options = {}) {
 
     if (request.method === "GET" && pathname === "/healthz") {
       sendJson(response, 200, { status: "ok", service: "bixie-bridge-web" });
+      return;
+    }
+
+    if (request.method === "POST" && pathname === "/api/snippets/preview") {
+      let ownsPreviewSlot = false;
+      let directory = null;
+      try {
+        const origin = request.headers.origin;
+        if (origin) {
+          let originHost = "";
+          try { originHost = new URL(origin).host; } catch {}
+          if (!originHost || originHost !== request.headers.host) {
+            throw httpError(403, "El análisis debe originarse en esta página.");
+          }
+        }
+        if (!String(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
+          throw httpError(415, "Envía el código como JSON.");
+        }
+        const contentLength = Number(request.headers["content-length"] || 0);
+        if (contentLength > MAX_SNIPPET_BODY_BYTES) {
+          throw httpError(413, "El fragmento supera el límite permitido.");
+        }
+        if (activeSnippetPreviews >= 4) {
+          throw httpError(503, "Bridge está analizando otros fragmentos. Inténtalo de nuevo.");
+        }
+        const forwardedIp = process.env.TRUST_PROXY === "1" && typeof request.headers["x-forwarded-for"] === "string"
+          ? request.headers["x-forwarded-for"].split(",")[0].trim()
+          : null;
+        snippetRateLimit(forwardedIp || request.socket.remoteAddress || "unknown");
+        activeSnippetPreviews += 1;
+        ownsPreviewSlot = true;
+
+        const body = await receiveJsonBody(request, MAX_SNIPPET_BODY_BYTES);
+        const code = body?.code;
+        if (typeof code !== "string" || !code.trim()) {
+          throw httpError(400, "Pega un fragmento de código antes de analizarlo.");
+        }
+        if (Buffer.byteLength(code, "utf8") > MAX_SNIPPET_CODE_BYTES) {
+          throw httpError(413, "El código supera el límite de 96 KB.");
+        }
+        const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "snippet.js";
+        const extension = path.extname(fileName).toLowerCase();
+        const allowedExtensions = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py"]);
+        if (
+          !fileName || fileName.length > 80 || path.basename(fileName) !== fileName ||
+          !/^[a-zA-Z0-9._-]+$/.test(fileName) || !allowedExtensions.has(extension)
+        ) {
+          throw httpError(400, "Usa un nombre sencillo con extensión .js, .ts o .py.");
+        }
+        const targetPlatform = body.targetPlatform;
+        if (!["discord", "matador"].includes(targetPlatform)) {
+          throw httpError(400, "Selecciona una plataforma de destino válida.");
+        }
+
+        directory = await mkdtemp(path.join(tmpdir(), "bixie-bridge-snippet-"));
+        await writeFile(path.join(directory, fileName), code, { flag: "wx", mode: 0o600 });
+        const analysis = await analyzeProject(directory, { targetPlatform });
+        analysis.project.name = fileName;
+
+        const canTranslate = targetPlatform === "matador" &&
+          analysis.source_platform === "discord" &&
+          analysis.detected_sdks?.discord_js === true;
+        let translation = {
+          available: false,
+          code,
+          replacements: 0,
+          note: "Esta ruta no tiene una conversión automática disponible. Bridge muestra el diagnóstico, pero conserva el código original como referencia."
+        };
+        if (canTranslate) {
+          const preview = previewDiscordToMatadorSource(code);
+          translation = {
+            available: preview.replacements > 0,
+            code: preview.output,
+            replacements: preview.replacements,
+            note: preview.replacements > 0
+              ? "Vista previa parcial: Bridge cambió únicamente los imports discord.js compatibles. Las llamadas de API, comandos, permisos y demás lógica específica todavía necesitan adaptación y revisión."
+              : "Se detectó discord.js, pero este fragmento no contiene imports que la preparación actual pueda reescribir. No se modificó el código."
+          };
+        }
+        sendJson(response, 200, {
+          analysis: publicReport(analysis),
+          translation
+        });
+      } catch (error) {
+        sendJson(response, error.status || 400, { error: error.message || "No se pudo analizar el fragmento." });
+      } finally {
+        if (directory) await rm(directory, { recursive: true, force: true });
+        if (ownsPreviewSlot) activeSnippetPreviews = Math.max(0, activeSnippetPreviews - 1);
+      }
       return;
     }
 

@@ -126,6 +126,47 @@ test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable",
   });
 });
 
+test("pasted Discord.js snippets return a read-only Matator translation preview", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const code = [
+      'import { Client } from "discord.js";',
+      "const client = new Client({ intents: [] });",
+      'client.on("messageCreate", message => message.channel.send("hello"));',
+      ""
+    ].join("\n");
+    const response = await fetch(baseUrl + "/api/snippets/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, fileName: "sample.js", targetPlatform: "matador" })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.equal(payload.analysis.source_platform, "discord");
+    assert.equal(payload.analysis.scanned.source_files, 1);
+    assert.equal(payload.translation.available, true);
+    assert.equal(payload.translation.replacements, 1);
+    assert.ok(payload.translation.code.includes("bixie-bridge/discord"));
+    assert.match(payload.translation.note, /Vista previa parcial/);
+    assert.ok(!payload.translation.code.includes('from "discord.js"'));
+  });
+});
+
+test("pasted snippets for unsupported routes remain diagnostic-only", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const code = 'import { Client } from "discord.js";\nconst bot = new Client();\n';
+    const response = await fetch(baseUrl + "/api/snippets/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, fileName: "sample.js", targetPlatform: "discord" })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.equal(payload.translation.available, false);
+    assert.equal(payload.translation.code, code);
+    assert.match(payload.translation.note, /no tiene una conversión automática/);
+  });
+});
+
 test("unsupported routes get a report without claiming automatic translation", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const archive = await createZip({

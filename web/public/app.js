@@ -10,6 +10,12 @@ const results = document.querySelector("#results");
 const prepareButton = document.querySelector("#prepare-button");
 const downloadButton = document.querySelector("#download-button");
 const deleteButton = document.querySelector("#delete-session");
+const snippetInput = document.querySelector("#snippet-code");
+const snippetFileName = document.querySelector("#snippet-filename");
+const snippetButton = document.querySelector("#analyze-snippet");
+const snippetStatus = document.querySelector("#snippet-status");
+const snippetPreview = document.querySelector("#snippet-preview");
+const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "" };
 const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -20,6 +26,16 @@ function setStatus(message, kind = "") {
 
 function syncAnalyzeButton() {
   analyzeButton.disabled = !state.file || !consent.checked;
+  syncSnippetButton();
+}
+
+function syncSnippetButton() {
+  snippetButton.disabled = !snippetInput.value.trim() || !consent.checked;
+}
+
+function setSnippetStatus(message, kind = "") {
+  snippetStatus.textContent = message;
+  snippetStatus.className = "inline-status" + (kind ? " " + kind : "");
 }
 
 function setBusy(busy, message) {
@@ -182,6 +198,102 @@ function showError(error) {
   setStatus(error?.message || "Ha ocurrido un error. Prueba de nuevo.", "error");
 }
 
+function renderSnippetPreview(payload) {
+  const analysis = payload.analysis;
+  const translation = payload.translation;
+  document.querySelector("#snippet-preview-title").textContent =
+    humanPlatform(analysis.source_platform) + " → " + humanPlatform(analysis.target_platform);
+  document.querySelector("#snippet-preview-status").textContent =
+    translation.available ? "Traducción parcial" : "Solo diagnóstico";
+  document.querySelector("#snippet-preview-note").textContent = translation.note;
+  document.querySelector("#snippet-output-title").textContent =
+    translation.available ? "Código adaptado · vista previa" : "Código original · sin cambios";
+  document.querySelector("#snippet-output-count").textContent =
+    translation.available ? translation.replacements + " imports cambiados" : "0 cambios aplicados";
+  document.querySelector("#snippet-output").textContent = translation.code;
+
+  const findings = document.querySelector("#snippet-findings");
+  findings.replaceChildren();
+  const features = analysis.features || [];
+  if (!features.length) {
+    const empty = document.createElement("p");
+    empty.className = "feature-detail";
+    empty.textContent = "No se encontraron patrones de compatibilidad conocidos en este fragmento.";
+    findings.append(empty);
+  } else {
+    for (const feature of features) {
+      const row = document.createElement("div");
+      row.className = "snippet-finding";
+      const label = document.createElement("strong");
+      label.textContent = feature.label;
+      const detail = document.createElement("span");
+      detail.textContent = feature.occurrences + " coincidencias · " +
+        (feature.compatibility === "partial" ? "parcial" :
+          feature.compatibility === "unsupported" ? "sin soporte" : "requiere revisión");
+      row.append(label, detail);
+      findings.append(row);
+    }
+  }
+  snippetPreview.hidden = false;
+}
+
+function scheduleSnippetPreview() {
+  clearTimeout(snippetState.timer);
+  snippetState.request += 1;
+  if (!snippetState.hasPreview || !consent.checked || !snippetInput.value.trim()) return;
+  setSnippetStatus("Código actualizado; preparando una nueva vista previa…");
+  snippetState.timer = setTimeout(() => void analyzeSnippet({ automatic: true }), 650);
+}
+
+async function analyzeSnippet({ automatic = false } = {}) {
+  clearTimeout(snippetState.timer);
+  if (!consent.checked) {
+    setSnippetStatus("Confirma primero que tienes permiso y que retiraste los datos confidenciales.", "error");
+    return;
+  }
+  const code = snippetInput.value;
+  if (!code.trim()) {
+    setSnippetStatus("Pega un fragmento de código antes de analizarlo.", "error");
+    return;
+  }
+  if (new TextEncoder().encode(code).byteLength > 96 * 1024) {
+    setSnippetStatus("El fragmento supera el límite de 96 KB.", "error");
+    return;
+  }
+
+  const requestId = ++snippetState.request;
+  snippetButton.disabled = true;
+  snippetButton.querySelector("span:first-child").textContent = automatic ? "Actualizando…" : "Analizando…";
+  setSnippetStatus("Analizando el fragmento sin ejecutarlo…");
+  try {
+    const response = await fetch("/api/snippets/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code,
+        fileName: snippetFileName.value.trim() || "snippet.js",
+        targetPlatform: document.querySelector("#target-platform").value
+      })
+    });
+    const payload = await response.json();
+    if (requestId !== snippetState.request) return;
+    if (!response.ok) throw new Error(payload.error || "No se pudo analizar el fragmento.");
+    renderSnippetPreview(payload);
+    snippetState.hasPreview = true;
+    snippetState.lastCode = code;
+    setSnippetStatus("Vista previa actualizada. Bridge no ejecutó el código.", "success");
+  } catch (error) {
+    if (requestId === snippetState.request) {
+      setSnippetStatus(error?.message || "No se pudo analizar el fragmento.", "error");
+    }
+  } finally {
+    if (requestId === snippetState.request) {
+      snippetButton.querySelector("span:first-child").textContent = "Analizar y traducir";
+      syncSnippetButton();
+    }
+  }
+}
+
 function setSelectedFile(file) {
   if (!file) return;
   if (!file.name.toLowerCase().endsWith(".zip")) {
@@ -208,7 +320,29 @@ function setSelectedFile(file) {
 }
 
 fileInput.addEventListener("change", () => setSelectedFile(fileInput.files?.[0]));
-consent.addEventListener("change", syncAnalyzeButton);
+consent.addEventListener("change", () => {
+  syncAnalyzeButton();
+  if (!consent.checked) {
+    clearTimeout(snippetState.timer);
+    snippetState.request += 1;
+    setSnippetStatus("La vista previa automática está pausada hasta que confirmes el permiso.");
+  } else if (snippetState.hasPreview && snippetState.lastCode !== snippetInput.value) {
+    scheduleSnippetPreview();
+  }
+});
+snippetInput.addEventListener("input", () => {
+  document.querySelector("#snippet-length").textContent =
+    snippetInput.value.length.toLocaleString() + " / 96 KB";
+  syncSnippetButton();
+  if (snippetState.hasPreview) scheduleSnippetPreview();
+});
+snippetFileName.addEventListener("change", () => {
+  if (snippetState.hasPreview) scheduleSnippetPreview();
+});
+document.querySelector("#target-platform").addEventListener("change", () => {
+  if (snippetState.hasPreview) scheduleSnippetPreview();
+});
+snippetButton.addEventListener("click", () => void analyzeSnippet());
 
 for (const eventName of ["dragenter", "dragover"]) {
   dropzone.addEventListener(eventName, event => {
@@ -313,4 +447,5 @@ async function restoreSession() {
 }
 
 syncAnalyzeButton();
+syncSnippetButton();
 void restoreSession();
