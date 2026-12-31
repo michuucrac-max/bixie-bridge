@@ -120,6 +120,7 @@ function openZipEntry(zipFile, entry) {
 export async function extractProjectZip(zipPath, destination) {
   const zipFile = await yauzl.openPromise(zipPath, {
     lazyEntries: true,
+    autoClose: false,
     decodeStrings: true,
     strictFileNames: true,
     validateEntrySizes: true
@@ -453,6 +454,7 @@ export function createBridgeWebServer(options = {}) {
         const zipPath = path.join(directory, "upload.zip");
         const uploaded = await receiveZipUpload(request, zipPath);
         const extraction = await extractProjectZip(zipPath, path.join(directory, "unpacked"));
+        await rm(zipPath, { force: true });
         const projectRoot = await findProjectRoot(path.join(directory, "unpacked"));
         const analysis = await analyzeProject(projectRoot, { targetPlatform: uploaded.fields.targetPlatform });
         const id = randomBytes(32).toString("hex");
