@@ -7,7 +7,7 @@ const SKIP_DIRS = new Set([
   "coverage", ".next", ".nuxt", ".cache", "__pycache__", ".venv", "venv",
   ".tox", ".mypy_cache", ".pytest_cache"
 ]);
-const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".lua"]);
+const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".lua", ".html", ".htm", ".css"]);
 const MAX_SOURCE_BYTES = 1024 * 1024;
 
 const FEATURE_RULES = [
@@ -139,7 +139,7 @@ async function walk(directory, files) {
   }
 }
 
-function detectPlatforms(sources, packageJson, pyproject, frameworks = []) {
+function detectPlatforms(sources, packageJson, pyproject, frameworks = [], relativeFiles = []) {
   const text = sources.join("\n");
   const dependencies = {
     ...(packageJson?.dependencies || {}),
@@ -147,6 +147,12 @@ function detectPlatforms(sources, packageJson, pyproject, frameworks = []) {
     ...(packageJson?.optionalDependencies || {})
   };
   const dependencyNames = Object.keys(dependencies);
+  const extensions = relativeFiles.map(file => path.extname(file).toLowerCase());
+  const hasHtml = extensions.some(extension => [".html", ".htm"].includes(extension));
+  const hasBrowserAssets = extensions.some(extension =>
+    [".css", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx"].includes(extension)
+  ) || /<(?:script|style)\b/i.test(text);
+  const hasStaticWeb = hasHtml && hasBrowserAssets;
   const hasDiscordJs = frameworks.some(item => item.id === "discord.js");
   const hasDiscordPy = frameworks.some(item => [
     "discord.py", "py-cord", "nextcord", "disnake", "hikari",
@@ -158,8 +164,10 @@ function detectPlatforms(sources, packageJson, pyproject, frameworks = []) {
   const found = [];
   if (hasDiscord) found.push("discord");
   if (hasMatador) found.push("matador");
+  if (hasStaticWeb) found.push("web");
   return {
     source_platform: found.length === 1 ? found[0] : found.length > 1 ? "mixed" : "unknown",
+    static_web: hasStaticWeb,
     detected_sdks: {
       discord_js: hasDiscordJs,
       discord_py: hasDiscordPy,
@@ -208,7 +216,19 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
 
   const manifests = await readManifestTexts(root, packageJson, pyproject);
   const frameworks = detectFrameworks(sourceContents, manifests);
-  const detected = detectPlatforms(sourceContents, packageJson, pyproject, frameworks);
+  const detected = detectPlatforms(sourceContents, packageJson, pyproject, frameworks, relativeFiles);
+  const detectedFileTypes = {};
+  const fileTypeLabels = {
+    ".html": "HTML", ".htm": "HTML", ".css": "CSS",
+    ".js": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
+    ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
+    ".py": "Python", ".java": "Java", ".kt": "Kotlin", ".cs": "C#",
+    ".go": "Go", ".rs": "Rust", ".php": "PHP", ".lua": "Lua"
+  };
+  for (const relativeFile of relativeFiles) {
+    const label = fileTypeLabels[path.extname(relativeFile).toLowerCase()];
+    if (label) detectedFileTypes[label] = (detectedFileTypes[label] || 0) + 1;
+  }
   const features = [];
   for (const rule of FEATURE_RULES) {
     const occurrences = sourceContents.reduce((sum, source) => sum + countMatches(source, rule.pattern), 0);
@@ -224,8 +244,10 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
   }
 
   const recommendations = [];
-  if (detected.source_platform === "unknown") {
-    recommendations.push("No supported platform SDK was detected. Check imports and dependency manifests.");
+  if (detected.source_platform === "web") {
+    recommendations.push("Static website detected (HTML/CSS/JavaScript). Matator is a bot platform, so this project can be diagnosed but not converted into a Matator bot.");
+  } else if (detected.source_platform === "unknown") {
+    recommendations.push("No supported platform SDK or static web entry point was detected. Check the project files and dependency manifests.");
   } else if (detected.source_platform === "mixed") {
     recommendations.push("Both platform SDKs are present. Identify which runtime is the migration source before changing dependencies.");
   }
@@ -247,8 +269,13 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
     project: {
       root,
       name: packageJson?.name || path.basename(root),
-      version: packageJson?.version || null
+      version: packageJson?.version || null,
+      kind: detected.source_platform === "web" ? "static_web" :
+        detected.source_platform === "discord" ? "discord_bot" :
+          detected.source_platform === "matador" ? "matator_bot" :
+            detected.source_platform === "mixed" ? "mixed_project" : "unclassified_code"
     },
+    detected_file_types: detectedFileTypes,
     scanned: {
       source_files: relativeFiles.length,
       skipped_large_files: skippedLargeFiles,
@@ -284,7 +311,9 @@ export function formatAnalysisReport(report) {
     "BIXIE BRIDGE · MIGRATION PREFLIGHT",
     "",
     "Project: " + report.project.name,
+    "Project type: " + (report.project.kind || "unclassified_code"),
     "Source: " + report.source_platform,
+    "Files by type: " + Object.entries(report.detected_file_types || {}).map(([type, count]) => type + "=" + count).join(", "),
     "Frameworks: " + (report.detected_frameworks?.map(item => item.name).join(", ") || "none identified"),
     "Target: " + (report.target_platform || "not selected"),
     "Files scanned: " + report.scanned.source_files,

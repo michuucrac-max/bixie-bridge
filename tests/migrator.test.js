@@ -88,6 +88,24 @@ test("ambiguous discord imports are reported without guessing the Python distrib
   }
 });
 
+test("analyzer recognises the Bridge sample ZIP as a static HTML/CSS/JavaScript website", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-static-web-"));
+  try {
+    await writeFile(path.join(root, "index.html"), "<!doctype html><html><head><link rel='stylesheet' href='style.css'></head><body><script src='script.js'></script></body></html>");
+    await writeFile(path.join(root, "style.css"), "body { color: #fff; }");
+    await writeFile(path.join(root, "script.js"), 'document.querySelector("body");');
+    const report = await analyzeProject(root, { targetPlatform: "matador" });
+    assert.equal(report.source_platform, "web");
+    assert.equal(report.project.kind, "static_web");
+    assert.deepEqual(report.detected_file_types, { HTML: 1, CSS: 1, JavaScript: 1 });
+    assert.equal(report.scanned.source_files, 3);
+    assert.ok(report.recommendations.some(item => /Static website detected/.test(item)));
+    assert.equal(report.migration.source_modified, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("analyzer detects a Matator Python project", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "bridge-scan-py-"));
   try {

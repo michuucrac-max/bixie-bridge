@@ -126,6 +126,27 @@ test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable",
   });
 });
 
+test("Bridge identifies the sample static website ZIP and keeps it diagnostic-only", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const archive = await createZip({
+      "bridge-prueba/index.html": "<!doctype html><html><head><link rel='stylesheet' href='style.css'></head><body><script src='script.js'></script></body></html>",
+      "bridge-prueba/style.css": "body { color: #fff; }",
+      "bridge-prueba/script.js": 'document.querySelector("body");'
+    });
+    const form = new FormData();
+    form.append("project", new Blob([archive], { type: "application/zip" }), "bridge-prueba.zip");
+    form.append("targetPlatform", "matador");
+    const response = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(project));
+    assert.equal(project.analysis.source_platform, "web");
+    assert.equal(project.analysis.project.kind, "static_web");
+    assert.deepEqual(project.analysis.detected_file_types, { HTML: 1, CSS: 1, JavaScript: 1 });
+    assert.equal(project.analysis.scanned.source_files, 3);
+    assert.equal(project.can_prepare, false);
+  });
+});
+
 test("pasted Discord.js snippets return a read-only Matator translation preview", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const code = [

@@ -45,7 +45,7 @@ function setBusy(busy, message) {
 }
 
 function humanPlatform(value) {
-  const names = { discord: "Discord", matador: "Matator", mixed: "Varios SDK", unknown: "No detectada" };
+  const names = { discord: "Discord", matador: "Matator", web: "Web estática", mixed: "Proyecto mixto", unknown: "No detectada" };
   return names[value] || value || "No detectada";
 }
 
@@ -62,14 +62,16 @@ function addMetric(container, value, label) {
   container.append(card);
 }
 
-function renderFeatures(features) {
+function renderFeatures(features, sourcePlatform = "unknown") {
   const list = document.querySelector("#features-list");
   list.replaceChildren();
   document.querySelector("#feature-count").textContent = features.length + " detectadas";
   if (!features.length) {
     const empty = document.createElement("p");
     empty.className = "feature-detail";
-    empty.textContent = "No se encontraron patrones de compatibilidad conocidos. Comprueba que subiste la carpeta correcta y revisa el informe.";
+    empty.textContent = sourcePlatform === "web"
+      ? "Bridge reconoció un sitio web estático. No contiene funciones de bot migrables a Matator."
+      : "No se encontraron patrones de compatibilidad conocidos. Comprueba que subiste la carpeta correcta y revisa el informe.";
     list.append(empty);
     return;
   }
@@ -145,16 +147,19 @@ function renderProject(payload) {
   const frameworks = (analysis.detected_frameworks || []).map(item => item.name).join(", ");
   document.querySelector("#result-summary").textContent =
     humanPlatform(analysis.source_platform) + " → " + humanPlatform(analysis.target_platform) +
-    (frameworks ? " · " + frameworks : "");
+    (frameworks ? " · " + frameworks : "") +
+    (Object.keys(analysis.detected_file_types || {}).length
+      ? " · Archivos: " + Object.entries(analysis.detected_file_types).map(([type, count]) => type + " " + count).join(", ")
+      : "");
   document.querySelector("#result-status").textContent = state.prepared ? "Preparación lista" : "Analizado";
 
   const metrics = document.querySelector("#metrics-grid");
   metrics.replaceChildren();
-  addMetric(metrics, analysis.scanned?.source_files || 0, "Archivos de código revisados");
+  addMetric(metrics, analysis.scanned?.source_files || 0, "Archivos del proyecto revisados");
   addMetric(metrics, analysis.summary?.needs_review || 0, "Funciones para revisar");
   addMetric(metrics, analysis.summary?.currently_unsupported || 0, "Funciones sin soporte");
 
-  renderFeatures(analysis.features || []);
+  renderFeatures(analysis.features || [], analysis.source_platform);
   const migrationTitle = document.querySelector("#migration-title");
   const migrationDescription = document.querySelector("#migration-description");
 
@@ -175,8 +180,13 @@ function renderProject(payload) {
     document.querySelector("#download-title").textContent = "Tu proyecto ya fue analizado";
     document.querySelector("#download-description").textContent = "Puedes descargar una copia saneada con el informe o preparar primero los cambios compatibles.";
   } else {
-    migrationTitle.textContent = "Diagnóstico listo; traducción automática no disponible";
-    migrationDescription.textContent = "Esta ruta todavía no tiene un convertidor automático completo. El informe señala qué funciones requieren un adaptador específico.";
+    if (analysis.source_platform === "web") {
+      migrationTitle.textContent = "Proyecto web estático detectado";
+      migrationDescription.textContent = "Este ZIP contiene archivos HTML, CSS y JavaScript para navegador. Matator es una plataforma de bots, no un destino de alojamiento web: Bridge puede identificar y diagnosticar estos archivos, pero no convertir este sitio en un bot.";
+    } else {
+      migrationTitle.textContent = "Diagnóstico listo; traducción automática no disponible";
+      migrationDescription.textContent = "Esta ruta todavía no tiene un convertidor automático completo. El informe señala qué funciones requieren un adaptador específico.";
+    }
     prepareButton.disabled = true;
     prepareButton.textContent = "Ruta todavía no disponible";
     renderPatches([]);
