@@ -24,6 +24,7 @@ const SIGNALS = [
   ["python", /(?:^|\n)\s*(?:from\s+(?:discord|nextcord|disnake|hikari|interactions)\b|import\s+(?:discord|nextcord|disnake|hikari|interactions)\b|async\s+def\s+|def\s+\w+\s*\()/m, 8],
   ["python", /(?:@(?:bot|client)\.(?:event|command)|bot\.run\s*\(|if\s+__name__\s*==\s*["']__main__["'])/, 5],
   ["javascript", /(?:import\s+.+\s+from\s+["']|require\s*\(|export\s+(?:default|const|function|class)|\b(?:const|let|var)\s+\w+\s*=)/, 4],
+  ["javascript", /(?:from\s+["']discord\.js["']|require\s*\(\s*["']discord\.js["']|client\.on\s*\(|module\.exports)/, 8],
   ["typescript", /(?:interface\s+\w+\s*\{|type\s+\w+\s*=|:\s*(?:string|number|boolean|Promise)<)/, 6],
   ["java", /(?:^|\n)\s*(?:package\s+[\w.]+;|import\s+net\.dv8tion\.|public\s+class\s+\w+)/m, 7],
   ["kotlin", /(?:^|\n)\s*(?:package\s+[\w.]+|import\s+net\.dv8tion\.|(?:suspend\s+)?fun\s+main\s*\()/m, 7],
