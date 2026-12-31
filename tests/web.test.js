@@ -55,6 +55,7 @@ test("known credential files are excluded but safe examples remain", () => {
   assert.equal(isSensitiveProjectPath(".env"), true);
   assert.equal(isSensitiveProjectPath(".env.production"), true);
   assert.equal(isSensitiveProjectPath(".env.example"), false);
+  assert.equal(isSensitiveProjectPath(".env.bridge.example"), false);
   assert.equal(isSensitiveProjectPath("config/private.pem"), true);
   assert.equal(isSensitiveProjectPath("config/app.json"), false);
 });
