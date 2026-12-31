@@ -84,14 +84,28 @@
           <div class="snippet-intro">
             <div>
               <h3>Vista previa de traducción</h3>
-              <p>Pega un archivo o fragmento. Tras el primer análisis, la vista previa se actualizará al editarlo.</p>
+              <p>Pega código de cualquier lenguaje compatible. Bridge intenta reconocerlo por su contenido, aunque el nombre del archivo tenga otra extensión.</p>
             </div>
             <span class="snippet-mode">EN VIVO</span>
           </div>
           <label class="field-label" for="snippet-filename">Nombre del archivo</label>
           <input id="snippet-filename" class="snippet-filename" type="text" value="snippet.js" maxlength="80" spellcheck="false">
           <label class="field-label snippet-code-label" for="snippet-code">Código de origen</label>
-          <textarea id="snippet-code" class="snippet-code" rows="10" maxlength="96000" spellcheck="false" placeholder='import { Client } from "discord.js";&#10;&#10;const client = new Client({ intents: [] });'></textarea>
+          <section class="editor-shell" id="snippet-editor">
+            <div class="editor-titlebar">
+              <span class="editor-file-label">EDITOR DE CÓDIGO</span>
+              <span id="snippet-detected-language" class="language-detected">Detectando lenguaje…</span>
+              <button id="snippet-expand" class="editor-action" type="button" aria-pressed="false">Ampliar editor</button>
+            </div>
+            <div class="editor-body">
+              <pre id="snippet-gutter" class="editor-gutter" aria-hidden="true">1</pre>
+              <div class="editor-code-area">
+                <pre id="snippet-highlight" class="editor-highlight" aria-hidden="true"></pre>
+                <textarea id="snippet-code" class="snippet-code" rows="18" maxlength="96000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Código de origen" placeholder='import { Client } from "discord.js";&#10;&#10;const client = new Client({ intents: [] });'></textarea>
+              </div>
+            </div>
+            <div class="editor-footnote">El editor detecta el lenguaje y resalta el código localmente. Bridge analiza el texto, nunca lo ejecuta.</div>
+          </section>
           <div class="snippet-toolbar">
             <span id="snippet-length">0 / 96 KB</span>
             <button id="analyze-snippet" class="secondary-button" type="button" disabled>
@@ -109,11 +123,23 @@
             </div>
             <p id="snippet-preview-note" class="snippet-preview-note"></p>
             <div id="snippet-findings" class="snippet-findings"></div>
-            <div class="snippet-output-head">
-              <h4 id="snippet-output-title">Código de destino</h4>
-              <span id="snippet-output-count" class="muted-count"></span>
+            <div class="snippet-code-compare">
+              <section class="snippet-code-pane">
+                <div class="snippet-output-head">
+                  <h4>Código original</h4>
+                  <button id="snippet-copy-source" class="editor-action" type="button">Copiar</button>
+                </div>
+                <pre class="snippet-output"><code id="snippet-source-output"></code></pre>
+              </section>
+              <section class="snippet-code-pane">
+                <div class="snippet-output-head">
+                  <h4 id="snippet-output-title">Código de destino</h4>
+                  <button id="snippet-copy-output" class="editor-action" type="button">Copiar</button>
+                  <span id="snippet-output-count" class="muted-count"></span>
+                </div>
+                <pre class="snippet-output"><code id="snippet-output"></code></pre>
+              </section>
             </div>
-            <pre class="snippet-output"><code id="snippet-output"></code></pre>
           </section>
         </div>
 
