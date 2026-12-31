@@ -21,20 +21,20 @@ const EXTENSION_LANGUAGE = new Map(
 );
 
 const SIGNALS = [
-  ["python", /(?:^|\\n)\\s*(?:from\\s+(?:discord|nextcord|disnake|hikari|interactions)\\b|import\\s+(?:discord|nextcord|disnake|hikari|interactions)\\b|async\\s+def\\s+|def\\s+\w+\\s*\\()/m, 8],
-  ["python", /(?:@(?:bot|client)\\.(?:event|command)|bot\\.run\\s*\\(|if\\s+__name__\\s*==\\s*["']__main__["'])/, 5],
-  ["javascript", /(?:import\\s+.+\\s+from\\s+["']|require\\s*\\(|export\\s+(?:default|const|function|class)|\\b(?:const|let|var)\\s+\w+\\s*=)/, 4],
-  ["typescript", /(?:interface\\s+\w+\\s*\\{|type\\s+\w+\\s*=|:\\s*(?:string|number|boolean|Promise)<)/, 6],
-  ["java", /(?:^|\\n)\\s*(?:package\\s+[\\w.]+;|import\\s+net\\.dv8tion\\.|public\\s+class\\s+\w+)/m, 7],
-  ["kotlin", /(?:^|\\n)\\s*(?:package\\s+[\\w.]+|import\\s+net\\.dv8tion\\.|(?:suspend\\s+)?fun\\s+main\\s*\\()/m, 7],
-  ["csharp", /(?:using\\s+(?:Discord|System)\\.[\\w.]+\\s*;|namespace\\s+\w+|public\\s+class\\s+\w+)/, 6],
-  ["go", /(?:^|\\n)\\s*package\\s+main\\s*(?:\\n|$)|func\\s+(?:main|New)\\s*\\(/m, 7],
-  ["rust", /(?:use\\s+(?:serenity|twilight)::|fn\\s+main\\s*\\(|#\\[tokio::main\\])/, 7],
-  ["php", /(?:^|\\s)<\\?php|\\$[a-zA-Z_]\w*\\s*=\\s*new\\s+/m, 8],
-  ["lua", /(?:local\\s+\w+\\s*=|function\\s+\w+[.:]?\w*\\s*\\(|require\\s*\\(\\s*["']discordia["'])/, 6],
-  ["html", /<!doctype\\s+html|<html(?:\\s|>)/i, 8],
-  ["css", /(?:^|\\n)\\s*[@.#]?[\\w-]+(?:\\s*,\\s*[\\w.#-]+)*\\s*\\{\\s*[\\w-]+\\s*:/m, 4],
-  ["json", /^\\s*[\\[{][\\s\\S]*[\\]}]\\s*$/, 2]
+  ["python", /(?:^|\n)\s*(?:from\s+(?:discord|nextcord|disnake|hikari|interactions)\b|import\s+(?:discord|nextcord|disnake|hikari|interactions)\b|async\s+def\s+|def\s+\w+\s*\()/m, 8],
+  ["python", /(?:@(?:bot|client)\.(?:event|command)|bot\.run\s*\(|if\s+__name__\s*==\s*["']__main__["'])/, 5],
+  ["javascript", /(?:import\s+.+\s+from\s+["']|require\s*\(|export\s+(?:default|const|function|class)|\b(?:const|let|var)\s+\w+\s*=)/, 4],
+  ["typescript", /(?:interface\s+\w+\s*\{|type\s+\w+\s*=|:\s*(?:string|number|boolean|Promise)<)/, 6],
+  ["java", /(?:^|\n)\s*(?:package\s+[\w.]+;|import\s+net\.dv8tion\.|public\s+class\s+\w+)/m, 7],
+  ["kotlin", /(?:^|\n)\s*(?:package\s+[\w.]+|import\s+net\.dv8tion\.|(?:suspend\s+)?fun\s+main\s*\()/m, 7],
+  ["csharp", /(?:using\s+(?:Discord|System)\.[\w.]+\s*;|namespace\s+\w+|public\s+class\s+\w+)/, 6],
+  ["go", /(?:^|\n)\s*package\s+main\s*(?:\n|$)|func\s+(?:main|New)\s*\(/m, 7],
+  ["rust", /(?:use\s+(?:serenity|twilight)::|fn\s+main\s*\(|#\[tokio::main\])/, 7],
+  ["php", /(?:^|\s)<\?php|\$[a-zA-Z_]\w*\s*=\s*new\s+/m, 8],
+  ["lua", /(?:local\s+\w+\s*=|function\s+\w+[.:]?\w*\s*\(|require\s*\(\s*["']discordia["'])/, 6],
+  ["html", /<!doctype\s+html|<html(?:\s|>)/i, 8],
+  ["css", /(?:^|\n)\s*[@.#]?[\w-]+(?:\s*,\s*[\w.#-]+)*\s*\{\s*[\w-]+\s*:/m, 4],
+  ["json", /^\s*[\[{][\s\S]*[\]}]\s*$, 2]
 ];
 
 export function supportedSourceLanguages() {
@@ -45,7 +45,7 @@ export function supportedSourceLanguages() {
 
 export function detectSourceLanguage(code, fileName = "") {
   const source = String(code ?? "");
-  const extension = String(fileName).toLowerCase().match(/\\.[a-z0-9]+$/)?.[0] ?? "";
+  const extension = String(fileName).toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
   const extensionId = EXTENSION_LANGUAGE.get(extension) ?? null;
   const scores = new Map();
   for (const [id, pattern, weight] of SIGNALS) {
@@ -67,7 +67,7 @@ export function detectSourceLanguage(code, fileName = "") {
   return {
     id,
     label: info?.label ?? "No detectado",
-    extension: info?.extension ?? extension || ".txt",
+    extension: info?.extension ?? (extension || ".txt"),
     confidence: Number(confidence.toFixed(2)),
     detected_by: reason,
     extension_mismatch: Boolean(strongId && extensionId && strongId !== extensionId)
@@ -77,7 +77,7 @@ export function detectSourceLanguage(code, fileName = "") {
 export function normalizeSnippetFilename(fileName, detection) {
   const raw = String(fileName ?? "").trim();
   const safe = raw && /^[a-zA-Z0-9._-]+$/.test(raw) && raw === raw.split(/[\\/]/).pop();
-  const stem = safe ? raw.replace(/\\.[^.]+$/, "") : "snippet";
+  const stem = safe ? raw.replace(/\.[^.]+$/, "") : "snippet";
   if (!detection?.extension || detection.id === "unknown") return safe ? raw : "snippet.txt";
   return stem + detection.extension;
 }
