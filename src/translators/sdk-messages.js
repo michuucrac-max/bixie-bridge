@@ -12,7 +12,7 @@ function normalizeAttachment(item = {}) {
     id: item.id == null ? undefined : String(item.id),
     filename: String(item.filename ?? item.name ?? "attachment"),
     url: item.url ?? item.proxy_url ?? item.download_url,
-    contentType: item.contentType ?? item.content_type ?? item.content_type,
+    contentType: item.contentType ?? item.content_type ?? item.mimeType ?? item.mime_type,
     size: Number.isSafeInteger(item.size) ? item.size : undefined,
     sha256: item.sha256
   };
