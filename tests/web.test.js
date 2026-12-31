@@ -184,7 +184,7 @@ test("pasted snippets for unsupported routes remain diagnostic-only", { timeout:
     assert.equal(response.status, 200, JSON.stringify(payload));
     assert.equal(payload.translation.available, false);
     assert.equal(payload.translation.code, code);
-    assert.match(payload.translation.note, /no tiene una conversión automática/);
+    assert.match(payload.translation.note, /no hay un traductor de runtime verificado|no tiene un traductor de ejecución/i);
   });
 });
 
@@ -207,5 +207,62 @@ test("unsupported routes get a report without claiming automatic translation", {
     assert.equal(prepare.status, 409);
     const message = await prepare.json();
     assert.match(message.error, /solo prepara automáticamente/);
+  });
+});
+
+test("pasted Python Nextcord code is detected by content even with a JavaScript filename", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const code = [
+      "import nextcord",
+      "from nextcord.ext import commands",
+      "bot = commands.Bot(command_prefix='!')",
+      "",
+      "@bot.event",
+      "async def on_ready():",
+      "    print('ready')",
+      ""
+    ].join("\\n");
+    const response = await fetch(baseUrl + "/api/snippets/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, fileName: "pasted.js", targetPlatform: "matador" })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.equal(payload.language.id, "python");
+    assert.equal(payload.analyzed_file_name, "pasted.py");
+    assert.equal(payload.analysis.source_platform, "discord");
+    assert.equal(payload.translation.available, true);
+    assert.equal(payload.translation.mode, "compatibility-facade");
+    assert.equal(payload.translation.code, code);
+    assert.match(payload.translation.note, /fachada Python compatible/i);
+  });
+});
+
+test("snippet preview accepts Java, C#, Go, Rust, PHP, Lua and web source files", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const samples = [
+      ["sample.java", "import net.dv8tion.jda.api.JDA;\\npublic class Bot {}"],
+      ["sample.cs", "using Discord.WebSocket;\\npublic class Bot {}"],
+      ["sample.go", "package main\\nfunc main() {}"],
+      ["sample.rs", "use serenity::prelude::*;\\nfn main() {}"],
+      ["sample.php", "<?php\\n$bot = new Bot();"],
+      ["sample.lua", "local discordia = require('discordia')"],
+      ["sample.html", "<!doctype html><html><body>hi</body></html>"],
+      ["sample.css", "body { color: white; }"],
+      ["sample.json", "{\\n  \"name\": \"bot\"\\n}"]
+    ];
+    for (const [fileName, code] of samples) {
+      const response = await fetch(baseUrl + "/api/snippets/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, fileName, targetPlatform: "matador" })
+      });
+      const payload = await response.json();
+      assert.equal(response.status, 200, fileName + ": " + JSON.stringify(payload));
+      assert.equal(payload.language.extension, "." + fileName.split(".").pop());
+      assert.equal(payload.translation.available, false);
+      assert.equal(payload.translation.code, code);
+    }
   });
 });
