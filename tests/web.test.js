@@ -112,7 +112,7 @@ test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable",
 
     const download = await fetch(baseUrl + "/api/projects/" + project.id + "/download");
     assert.equal(download.status, 200);
-    assert.match(download.headers.get("content-type"), /application\\/zip/);
+    assert.ok(download.headers.get("content-type").includes("application/zip"));
     const output = Buffer.from(await download.arrayBuffer());
     assert.equal(output.subarray(0, 2).toString("ascii"), "PK");
 
