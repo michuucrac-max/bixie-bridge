@@ -30,7 +30,7 @@ This is **not yet a complete Discord.js-to-Matator API translation**. It does no
 - Temporary session expiry: 45 minutes.
 - Upload concurrency and per-IP upload rate are bounded in process memory.
 - `.git`, dependency folders, common build outputs and known secret files are skipped.
-- `.env.example`, `.env.sample` and `.env.template` are allowed; actual `.env*` files, private-key files, common credential files and package authentication files are excluded.
+- `.env.example`, `.env.sample`, `.env.template` and the generated `.env.bridge.example` are allowed; actual `.env*` files, private-key files, common credential files and package authentication files are excluded.
 - Output contains `BIXIE-BRIDGE-REPORT.json` and excludes the temporary backup directory.
 
 Users must remove tokens, passwords, credentials and private data before upload. File-name filtering cannot detect every secret embedded inside source code, JSON, logs or other ordinary files. Do not upload projects unless you have permission to process them.
