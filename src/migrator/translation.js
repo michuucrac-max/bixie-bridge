@@ -1,6 +1,6 @@
 import { previewDiscordToMatadorSource } from "./apply.js";
 
-const PYTHON_FACADE_FRAMEWORKS = new Set(["discord.py", "py-cord", "nextcord", "disnake"]);
+const PYTHON_FACADE_FRAMEWORKS = new Set(["discord.py", "py-cord", "nextcord", "disnake", "discord-python-unknown"]);
 
 export function translateSourcePreview({ code, analysis, targetPlatform, language } = {}) {
   if (typeof code !== "string") throw new TypeError("Source code must be a string.");
