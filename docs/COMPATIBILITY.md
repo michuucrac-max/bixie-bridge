@@ -8,8 +8,8 @@ The preflight scanner recognises the following Discord SDK families. Recognition
 
 | Language family | Recognised SDKs | Runtime status |
 | --- | --- | --- |
-| JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js partial facade only; Eris and Discordeno are scan-only |
-| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | discord.py / Pycord have an initial partial facade for Client, prefix commands, message events and simple embeds; Nextcord, Disnake, Hikari and Interactions.py are scan-only. Declare the dependency because discord.py and Pycord share the import name `discord` |
+| JavaScript / TypeScript | discord.js, Eris, Discordeno | discord.js partial facade; Eris and Discordeno have low-level message/event normalizers for custom connectors, not complete SDK runtimes |
+| Python | discord.py, Pycord, Nextcord, Disnake, Hikari, Interactions.py | discord.py / Pycord have an initial partial facade; Nextcord and Disnake have import-compatibility packages that re-export the same subset. Hikari and Interactions.py remain scan-only. The original SDK distributions must be removed to avoid namespace conflicts. |
 | Java / Kotlin | JDA, Discord4J | Scan-only; JVM runtime not implemented |
 | C# | Discord.Net, DSharpPlus | Scan-only; .NET runtime not implemented |
 | Go | DiscordGo | Scan-only; Go runtime not implemented |
@@ -28,7 +28,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Migration preflight | Available | Classifies detected features; does not rewrite or execute source |
 | JavaScript discord.js-shaped facade | Early subset | Client, events, collections, basic messages/channels/guilds, interactions, embeds, component builders and slash-command builders |
 | Matador REST/Gateway driver | Early alpha | Gateway server auto-discovery, per-server command registration, automatic join handling, reconnect/backoff and structured logs; mocked transport tests only, live end-to-end validation still required |
-| Callback driver contract | Available | For custom integrations and future platform drivers |
+| Callback driver contract | Available | For custom integrations and future platform drivers |\n| Eris / Discordeno event and message adapters | Initial data adapters | Convert selected message models and create validated Bridge event envelopes; a host still supplies Gateway, authentication, resource lookup, rate limits and delivery |\n| Nextcord / Disnake import aliases | Partial facade aliases | Re-export the current discord.py-shaped subset; SDK-specific APIs are not implemented |
 | Python discord.py / Pycord-shaped facade | Early subset | Matador destination; Client, Bot prefix commands, READY / message events, text send/reply/edit/delete, basic embeds; not a full replacement |
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
 | Automatic source rewriting | Limited first codemod | Opt-in Discord.js import/manifest preparation for Node.js -> Matator; backups are created. General API rewrites are not implemented |
@@ -58,7 +58,7 @@ The scanner reads common source and dependency files, including package.json, Py
 | Voice, threads, webhooks and advanced components | Not implemented | Unsupported |
 | Full permissions and channel overwrites | Translator exists; runtime coverage incomplete | Review required |
 
-The JavaScript facade and Matador driver are not a drop-in replacement for every discord.js class or method. The Python facade is likewise only an initial discord.py / Pycord subset; see the Python API coverage section below.
+The JavaScript facade and Matador driver are not a drop-in replacement for every discord.js class or method. The Python facade and the Nextcord/Disnake aliases expose only the tested discord.py-shaped subset; see the Python API coverage section below.
 
 ## Python discord.py / Pycord facade
 
@@ -88,7 +88,7 @@ From a repository checkout, install the optional Matador driver with `python -m 
 
 Normal operation requires no server IDs. After Gateway READY, the JavaScript driver and Python facade enumerate every server in the connection's cache and individually create missing slash commands in each server. A server joined later is detected through SERVER_CREATE and receives the same command definitions. Python calls made in setup_hook are queued until READY. Optional `test_servers=[...]` / `MATADOR_TEST_SERVER_IDS` values still restrict a development sync; the JavaScript facade also accepts per-call `guildIds`. Bridge reads the current command list and validates each scope before creating missing commands. It never calls the whole-list replacement endpoint, deletes commands or overwrites conflicting definitions. Global creation is not used as a fallback.
 
-## Driver safeguards
+## Snippet editor and translation preview\n\nThe web snippet editor recognizes JavaScript, JSX, TypeScript, TSX, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS and JSON. Detection uses source signatures and the file extension; a strong content match can correct a mismatched extension. The editor provides line numbers, local syntax highlighting, expand mode, and side-by-side source/output previews.\n\nThis is not a universal code translator. The only source rewrite currently applied by the preview is the supported discord.js import rewrite for the Matador destination. Python discord.py-family projects can receive a compatibility-facade plan without source rewriting. Other combinations remain diagnostic-only and preserve the original code.\n\n## Driver safeguards
 
 - The Matador driver uses a separate Matador bot token.
 - Command sync targets every Gateway-discovered server by default and uses individual create calls. An explicit test-server allow-list is optional for development. Global command creation needs explicit opt-in; replacement/deletion is not used.
