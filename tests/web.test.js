@@ -38,7 +38,9 @@ async function withServer(callback) {
   try {
     await callback(baseUrl);
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    const closing = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    server.closeAllConnections?.();
+    await closing;
     await rm(directory, { recursive: true, force: true });
   }
 }
@@ -60,7 +62,7 @@ test("known credential files are excluded but safe examples remain", () => {
   assert.equal(isSensitiveProjectPath("config/app.json"), false);
 });
 
-test("health endpoint responds and web assets are served", async () => {
+test("health endpoint responds and web assets are served", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const health = await fetch(baseUrl + "/healthz");
     assert.equal(health.status, 200);
@@ -74,7 +76,7 @@ test("health endpoint responds and web assets are served", async () => {
   });
 });
 
-test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable", async () => {
+test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable", { timeout: 25_000 }, async () => {
   await withServer(async baseUrl => {
     const archive = await createZip({
       "sample-bot/package.json": JSON.stringify({
@@ -124,7 +126,7 @@ test("Discord.js ZIP is analyzed, prepared with visible diffs and downloadable",
   });
 });
 
-test("unsupported routes get a report without claiming automatic translation", async () => {
+test("unsupported routes get a report without claiming automatic translation", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const archive = await createZip({
       "package.json": JSON.stringify({ name: "unknown-project", dependencies: {} }),
