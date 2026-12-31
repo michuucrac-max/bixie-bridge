@@ -18,7 +18,7 @@ Bridge should reduce porting work; it cannot make two platforms identical or pro
 
 The current 0.4.0 source includes:
 
-- A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.
+- A read-only migration preflight CLI that recognises 18 Discord SDKs across eight language families.\n- A multilingual snippet workspace with source-language detection, line numbers, syntax highlighting, expanded editing and side-by-side source/output preview.\n- Initial Nextcord and Disnake Python import-compatibility packages that re-export the tested partial discord.py-shaped facade.\n- Low-level Eris and Discordeno message/event normalizers for applications that provide their own native connectors.
 - A JavaScript compatibility facade for an initial subset of the discord.js API.
 - An initial Python `discord.py` / Pycord-shaped facade for Client, prefix commands, message events, simple embeds and flat slash commands on Matador.
 - An initial Matador REST/Gateway driver for the JavaScript facade.
@@ -367,6 +367,12 @@ Documentation:
 
 MIT. See [LICENSE](LICENSE).
 
+
+## Translation and adapter boundaries
+
+The newly added adapters are deliberately scoped. Eris and Discordeno adapters normalize selected message models and validated Bridge event envelopes; they do not supply native Gateway clients or complete source SDK replacements. Nextcord and Disnake import packages expose the partial Python facade and do not implement every SDK-specific API. Language detection is available for 15 source formats, but it is not a promise that every detected language can be migrated.
+
+For the exact supported surface and limitations, see [Framework support](docs/FRAMEWORKS.md), [Compatibility matrix](docs/COMPATIBILITY.md) and [Web workspace guide](docs/WEB.md).
 
 ## Web workspace
 
