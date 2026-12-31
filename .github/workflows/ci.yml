@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund --ignore-scripts
       - name: Check JavaScript source and adapter example
         run: |
           npm run check
