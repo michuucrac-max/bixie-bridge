@@ -156,6 +156,7 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
     assert.equal(applied.import_specifiers_rewritten, 6);
     assert.match(changed, /from "bixie-bridge\/discord"/);
     assert.match(changed, /from "bixie-bridge\/builders"/);
+    assert.equal((changed.match(/from "bixie-bridge\/builders"/g) || []).length, 2);
     assert.match(changed, /import\("bixie-bridge\/discord"\)/);
     assert.match(changed, /require\("bixie-bridge\/discord"\)/);
     assert.match(changed, /import "bixie-bridge\/discord";/);
