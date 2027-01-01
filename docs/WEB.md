@@ -18,10 +18,14 @@ The server listens on `0.0.0.0` and uses the `PORT` environment variable (defaul
 1. Upload one project ZIP (maximum 25 MB).
 2. Bridge extracts it with archive path, symlink, file-count and expanded-size checks.
 3. The existing static analyser reports SDKs, source files and platform-specific features.
-4. For a detected JavaScript project using discord.js with Matator selected, the web workspace can run the current preparation step: rewrite supported import specifiers and update `package.json`.
-5. Review the file diffs and download a ZIP with the report.
+4. The web workspace selects a preparation route from the detected SDK, source files and target:
+   - Discord.js → Matator: rewrites supported import specifiers and updates `package.json`.
+   - Python discord.py / Pycord / Nextcord / Disnake → Matator: generates a Bridge requirements file, migration instructions and a safe environment template; it preserves the original Python source.
+5. Review every generated or modified file and download the ZIP with the report.
 
-This is **not yet a complete Discord.js-to-Matador API translation**. It does not convert every event, command, permission, interaction, voice feature or external integration. The project code is never run by the web server.
+These are **partial preparation routes**, not complete API translations. The JavaScript route does not convert every event, command, permission, interaction, voice feature or external integration. The Python route uses the packaged partial compatibility facade; SDK-specific and unsupported APIs still require manual work. The project code is never run by the web server.
+
+The active catalogue is available at `GET /api/routes`. It lists only routes that have a corresponding preparation implementation. A recognized language or framework that does not match an active route receives a compatibility diagnosis instead of a fabricated conversion.
 
 ## Pasted-code editor and preview
 
@@ -64,6 +68,7 @@ Keep the web service on one instance and use HTTPS. Do not expose a public uploa
 ## API
 
 - `GET /healthz`: service health.
+- `GET /api/routes`: active source-to-Matator preparation routes and their limits.
 - `POST /api/projects`: multipart upload; file field `project`, optional `targetPlatform` (`matador` or `discord`).
 - `GET /api/projects/:id`: retrieve the temporary analysis session.
 - `POST /api/projects/:id/prepare`: run the currently supported preparation, when eligible.
