@@ -13,6 +13,8 @@ const deleteButton = document.querySelector("#delete-session");
 const snippetInput = document.querySelector("#snippet-code");
 const snippetFileName = document.querySelector("#snippet-filename");
 const snippetButton = document.querySelector("#analyze-snippet");
+const snippetProjectButton = document.querySelector("#snippet-use-project");
+const snippetLanguage = document.querySelector("#snippet-language");
 const snippetStatus = document.querySelector("#snippet-status");
 const snippetPreview = document.querySelector("#snippet-preview");
 const snippetGutter = document.querySelector("#snippet-gutter");
@@ -49,6 +51,7 @@ function escapeCode(value) {
 
 function quickDetectLanguage(code) {
   const source = String(code || "");
+  if (snippetLanguage?.value && snippetLanguage.value !== "auto") return snippetLanguage.value;
   if (/(?:from\s+(?:discord|nextcord|disnake)\b|import\s+(?:discord|nextcord|disnake)\b|async\s+def\s+|@(?:bot|client)\.(?:event|command))/.test(source)) return "python";
   if (/(?:interface\s+\w+\s*\{|type\s+\w+\s*=|:\s*(?:string|number|boolean|Promise)(?:<[^>]+>)?)/.test(source)) return "typescript";
   if (/(?:return\s*\(\s*<[A-Za-z]|=>\s*<[A-Za-z]|<[A-Z][A-Za-z0-9]*(?:\s|>))/.test(source)) return "jsx";
@@ -189,7 +192,12 @@ function syncAnalyzeButton() {
 }
 
 function syncSnippetButton() {
-  snippetButton.disabled = !consent.checked || !snippetInput.value.trim() || snippetState.busy;
+  const hasCode = Boolean(snippetInput.value.trim());
+  const byteLength = new TextEncoder().encode(snippetInput.value).byteLength;
+  snippetButton.disabled = !consent.checked || !hasCode || byteLength > 96 * 1024 || snippetState.busy;
+  if (snippetProjectButton) {
+    snippetProjectButton.disabled = !consent.checked || !hasCode || byteLength > MAX_SOURCE_FILE_BYTES || state.uploading;
+  }
 }
 
 function refreshConsentHints() {
@@ -535,6 +543,7 @@ async function analyzeSnippet({ automatic = false } = {}) {
       body: JSON.stringify({
         code,
         fileName: snippetFileName.value.trim() || "snippet.js",
+        languageId: snippetLanguage?.value || "auto",
         targetPlatform: document.querySelector("#target-platform").value
       })
     });
@@ -674,6 +683,40 @@ refreshCodeEditor();
 snippetFileName.addEventListener("change", () => {
   refreshCodeEditor();
   if (snippetState.hasPreview) scheduleSnippetPreview();
+});
+snippetLanguage?.addEventListener("change", () => {
+  refreshCodeEditor();
+  if (snippetState.hasPreview) scheduleSnippetPreview();
+});
+snippetProjectButton?.addEventListener("click", () => {
+  if (!consent.checked) {
+    setStatus("Confirma primero que tienes permiso para analizar este código.", "error");
+    return;
+  }
+  const code = snippetInput.value;
+  if (!code.trim()) {
+    setStatus("Pega código antes de enviarlo como proyecto.", "error");
+    return;
+  }
+  if (new TextEncoder().encode(code).byteLength > MAX_SOURCE_FILE_BYTES) {
+    setStatus("El código supera el límite de 16 MB para un archivo de proyecto.", "error");
+    return;
+  }
+  const extensions = {
+    javascript: ".js", jsx: ".jsx", typescript: ".ts", tsx: ".tsx", python: ".py",
+    java: ".java", kotlin: ".kt", csharp: ".cs", go: ".go", rust: ".rs",
+    php: ".php", lua: ".lua", html: ".html", css: ".css", json: ".json"
+  };
+  const detected = quickDetectLanguage(code);
+  const language = detected === "unknown" ? "javascript" : detected;
+  const extension = extensions[language] || ".js";
+  const rawName = snippetFileName.value.trim() || "snippet";
+  const stem = rawName.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9._-]/g, "-") || "snippet";
+  const file = new File([code], stem + extension, { type: "text/plain" });
+  setSelectedFile(file);
+  if (!state.file) return;
+  setSnippetStatus("Código preparado como archivo de proyecto. Se abrirá el análisis completo.", "success");
+  form.requestSubmit();
 });
 document.querySelector("#target-platform").addEventListener("change", () => {
   if (snippetState.hasPreview) scheduleSnippetPreview();
