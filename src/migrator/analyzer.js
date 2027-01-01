@@ -92,7 +92,7 @@ const FEATURE_RULES = [
     id: "moderation",
     label: "Moderation actions and bans",
     compatibility: "review",
-    pattern: /(?:guild\.bans\.(?:fetch|create|remove)|moderation\.action|autoModeration|setTimeout\s*\(|\.timeout\s*\(|\.kick\s*\(|\.ban\s*\()/g,
+    pattern: /(?:guild\.bans\.(?:fetch|create|remove)|moderation\.action|autoModeration|\.timeout\s*\(|\.kick\s*\(|\.ban\s*\()/g,
     note: "Moderation APIs, audit reasons, permission checks and duration rules differ between platforms."
   },
   {
