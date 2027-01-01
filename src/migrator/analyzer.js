@@ -7,7 +7,7 @@ const SKIP_DIRS = new Set([
   "coverage", ".next", ".nuxt", ".cache", "__pycache__", ".venv", "venv",
   ".tox", ".mypy_cache", ".pytest_cache"
 ]);
-const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".lua", ".html", ".htm", ".css"]);
+const SOURCE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".java", ".kt", ".cs", ".go", ".rs", ".php", ".lua", ".html", ".htm", ".css", ".json"]);
 const MAX_SOURCE_BYTES = 1024 * 1024;
 
 const FEATURE_RULES = [
@@ -221,7 +221,7 @@ export async function analyzeProject(projectPath = process.cwd(), { targetPlatfo
   const fileTypeLabels = {
     ".html": "HTML", ".htm": "HTML", ".css": "CSS",
     ".js": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
-    ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
+    ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX", ".json": "JSON",
     ".py": "Python", ".java": "Java", ".kt": "Kotlin", ".cs": "C#",
     ".go": "Go", ".rs": "Rust", ".php": "PHP", ".lua": "Lua"
   };
