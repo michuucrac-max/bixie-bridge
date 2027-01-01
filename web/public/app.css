@@ -396,3 +396,18 @@ body.editor-open { overflow: hidden; }
   .snippet-code-compare { grid-template-columns: 1fr; }
   .editor-shell.expanded { inset: 6px; }
 }
+
+
+.translation-steps {
+  margin: 12px 0 15px;
+  padding: 12px 15px;
+  border: 1px solid rgba(164,152,255,.15);
+  border-radius: 10px;
+  background: rgba(137,120,255,.045);
+  color: #bdb7d9;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.translation-steps strong { display: block; margin-bottom: 7px; color: #d9d3ff; font-size: 10px; }
+.translation-steps ol { margin: 0; padding-left: 18px; }
+.translation-steps li + li { margin-top: 5px; }
