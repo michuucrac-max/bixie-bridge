@@ -29,7 +29,7 @@ export function getProjectTranslationRoute(analysis, targetPlatform = analysis?.
   if (!analysis || targetPlatform !== "matador" || analysis.source_platform !== "discord") return null;
 
   const files = analysis.scanned?.files ?? [];
-  const hasJavaScript = files.some(file => /\\.(?:mjs|cjs|js|jsx|ts|tsx)$/i.test(file));
+  const hasJavaScript = files.some(file => /\.(?:mjs|cjs|js|jsx|ts|tsx)$/i.test(file));
   const hasPackageManifest = files.includes("package.json");
   if (analysis.detected_sdks?.discord_js === true && hasJavaScript && hasPackageManifest) {
     return getAvailableTranslationRoutes()[0];
