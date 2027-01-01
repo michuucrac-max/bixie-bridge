@@ -1,5 +1,5 @@
 import {
-  copyFile, mkdir, readFile, rename, writeFile
+  copyFile, mkdir, readFile, rename, rm, writeFile
 } from "node:fs/promises";
 import path from "node:path";
 
@@ -180,5 +180,136 @@ export async function applyDiscordToMatadorMigration(projectPath, report) {
     backup_directory: path.relative(root, backupRoot).split(path.sep).join("/"),
     env_example_created: envExampleCreated,
     note: "Imports and package.json were updated. Run your package manager to refresh the lockfile, configure the Matator token, review the compatibility report and test in a disposable server. No secrets, databases or command data were modified."
+  };
+}
+
+
+const PYTHON_BRIDGE_DEPENDENCY =
+  "bixie-bridge[matador] @ git+https://github.com/michuucrac-max/bixie-bridge.git@main";
+
+function pythonBridgeEnvironmentTemplate() {
+  return [
+    "# Bixie Bridge · Python Discord -> Matator",
+    "BIXIE_BRIDGE_TARGET=matador",
+    "MATADOR_TEST_SERVER_ID=replace-with-a-disposable-test-server-id",
+    "",
+    "# Keep your existing bot token variable in your secret manager.",
+    "# Do not commit real tokens or passwords to this file.",
+    ""
+  ].join("\\n");
+}
+
+/**
+ * Prepares a Python Discord-family project to use Bridge's packaged,
+ * deliberately partial compatibility facade. It does not rewrite user code.
+ */
+export async function applyPythonDiscordToMatadorMigration(projectPath, report) {
+  const root = path.resolve(projectPath);
+  const supportedFrameworks = new Set([
+    "discord.py", "py-cord", "nextcord", "disnake", "discord-python-unknown"
+  ]);
+  const detectedFrameworks = report?.detected_sdks?.discord_frameworks ?? [];
+  const hasPythonFiles = Number(report?.detected_file_types?.Python || 0) > 0;
+
+  if (report?.source_platform !== "discord" || report?.target_platform !== "matador" ||
+      report?.detected_sdks?.discord_py !== true || !hasPythonFiles ||
+      !detectedFrameworks.some(id => supportedFrameworks.has(id))) {
+    throw new Error("La preparación Python requiere un proyecto detectado de discord.py, Pycord, Nextcord o Disnake.");
+  }
+
+  const generated = [
+    {
+      relativePath: "requirements-bixie-bridge.txt",
+      contents: PYTHON_BRIDGE_DEPENDENCY + "\\n"
+    },
+    {
+      relativePath: "BIXIE-BRIDGE-PYTHON-MIGRATION.md",
+      contents: [
+        "# Preparación Python · Bixie Bridge",
+        "",
+        "Esta preparación configura la fachada Python parcial de Bridge para el destino Matator.",
+        "El código fuente original se conserva: no se reescriben imports ni llamadas de API.",
+        "",
+        "## Instalación",
+        "",
+        "1. Crea un entorno virtual limpio para esta migración.",
+        "2. Antes de instalar Bridge, retira del entorno las distribuciones que ocupan los mismos namespaces:",
+        "",
+        "```bash",
+        "python -m pip uninstall -y discord.py py-cord nextcord disnake",
+        "```",
+        "",
+        "3. Instala Bridge y su integración Matator:",
+        "",
+        "```bash",
+        "python -m pip install -r requirements-bixie-bridge.txt",
+        "```",
+        "",
+        "4. Configura las variables de entorno de Matator y el token del bot mediante tu gestor de secretos.",
+        "5. Ejecuta primero el proyecto en un servidor de pruebas y revisa las APIs marcadas como parciales o no compatibles.",
+        "",
+        "## Alcance",
+        "",
+        "Bridge incluye alias de imports para discord.py, Pycord, Nextcord y Disnake, pero no reemplaza todas sus APIs.",
+        "Comandos complejos, interacciones, permisos, voz, extensiones y funciones exclusivas de cada SDK pueden requerir cambios manuales.",
+        "Esta preparación no ejecuta el proyecto ni valida credenciales, comandos o conexiones.",
+        ""
+      ].join("\\n")
+    },
+    {
+      relativePath: ".env.bridge.example",
+      contents: pythonBridgeEnvironmentTemplate()
+    }
+  ];
+
+  const backupRoot = path.join(root, ".bixie-bridge-backups", timestamp());
+  const records = [];
+  for (const item of generated) {
+    const absolute = path.resolve(root, item.relativePath);
+    if (!absolute.startsWith(root + path.sep)) {
+      throw new Error("La preparación contiene una ruta fuera de la carpeta del proyecto.");
+    }
+    let existed = false;
+    try {
+      await readFile(absolute);
+      existed = true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    let backupPath = null;
+    if (existed) {
+      backupPath = path.join(backupRoot, item.relativePath);
+      await mkdir(path.dirname(backupPath), { recursive: true });
+      await copyFile(absolute, backupPath);
+    }
+    records.push({ ...item, absolute, existed, backupPath });
+  }
+
+  try {
+    for (const item of records) {
+      await mkdir(path.dirname(item.absolute), { recursive: true });
+      await atomicWrite(item.absolute, item.contents);
+    }
+  } catch (error) {
+    for (const item of records) {
+      try {
+        if (item.existed && item.backupPath) await copyFile(item.backupPath, item.absolute);
+        else await rm(item.absolute, { force: true });
+      } catch {}
+    }
+    throw new Error("No se pudo preparar la integración Python; los archivos anteriores fueron restaurados.", { cause: error });
+  }
+
+  return {
+    status: "prepared",
+    adapter: "python-discord-family-to-matador",
+    source_modified: false,
+    automatic_rewrite_available: true,
+    source_files_rewritten: [],
+    changed_files: generated.map(item => item.relativePath),
+    generated_files: generated.map(item => item.relativePath),
+    bridge_dependency: PYTHON_BRIDGE_DEPENDENCY,
+    backup_directory: path.relative(root, backupRoot).split(path.sep).join("/"),
+    note: "Se generaron instrucciones, dependencia y plantilla de entorno. El código original se conserva y usa la fachada Python parcial de Bridge; revisa las APIs y prueba en un servidor desechable."
   };
 }
