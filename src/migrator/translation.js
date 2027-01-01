@@ -2,6 +2,51 @@ import { previewDiscordToMatadorSource } from "./apply.js";
 
 const PYTHON_FACADE_FRAMEWORKS = new Set(["discord.py", "py-cord", "nextcord", "disnake", "discord-python-unknown"]);
 
+export function getAvailableTranslationRoutes() {
+  return [
+    {
+      id: "discord-js-to-matador",
+      source: "Discord.js",
+      languages: ["JavaScript", "TypeScript", "JSX", "TSX"],
+      target: "Matator",
+      mode: "Reescritura parcial de imports",
+      status: "available",
+      description: "Cambia imports reconocidos y prepara el manifiesto; las llamadas específicas todavía requieren revisión."
+    },
+    {
+      id: "python-discord-to-matador",
+      source: "discord.py / Pycord / Nextcord / Disnake",
+      languages: ["Python"],
+      target: "Matator",
+      mode: "Fachada de compatibilidad parcial",
+      status: "available",
+      description: "Conserva el código y prepara la instalación de la fachada Python de Bridge. Las APIs no implementadas requieren adaptación."
+    }
+  ];
+}
+
+export function getProjectTranslationRoute(analysis, targetPlatform = analysis?.target_platform) {
+  if (!analysis || targetPlatform !== "matador" || analysis.source_platform !== "discord") return null;
+
+  const files = analysis.scanned?.files ?? [];
+  const hasJavaScript = files.some(file => /\\.(?:mjs|cjs|js|jsx|ts|tsx)$/i.test(file));
+  const hasPackageManifest = files.includes("package.json");
+  if (analysis.detected_sdks?.discord_js === true && hasJavaScript && hasPackageManifest) {
+    return getAvailableTranslationRoutes()[0];
+  }
+
+  const pythonFrameworks = new Set([
+    "discord.py", "py-cord", "nextcord", "disnake", "discord-python-unknown"
+  ]);
+  const frameworks = analysis.detected_sdks?.discord_frameworks ?? [];
+  const hasPython = Number(analysis.detected_file_types?.Python || 0) > 0;
+  if (analysis.detected_sdks?.discord_py === true && hasPython &&
+      frameworks.some(id => pythonFrameworks.has(id))) {
+    return getAvailableTranslationRoutes()[1];
+  }
+  return null;
+}
+
 export function translateSourcePreview({ code, analysis, targetPlatform, language } = {}) {
   if (typeof code !== "string") throw new TypeError("Source code must be a string.");
   if (targetPlatform !== "matador") {
