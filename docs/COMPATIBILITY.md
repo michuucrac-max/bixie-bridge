@@ -35,6 +35,10 @@ The scanner reads common source and dependency files, including package.json, Py
 | Native Discord destination driver | Not implemented | Required for Matador-Python-to-Discord migration |
 | Automatic source rewriting | Limited first codemod | Opt-in Discord.js import/manifest preparation for Node.js -> Matator; backups are created. General API rewrites are not implemented |
 
+## Preflight feature coverage
+
+The scanner also reports these additional Discord feature families: member lifecycle and member management, moderation and bans, reactions, threads/forum posts, invites, custom emojis and stickers, polls, audit logs and AutoMod. These are compatibility findings only. A detected occurrence does not mean Bridge implements that runtime feature on Matador; review the note and test the equivalent operation separately.
+
 ## Runtime API coverage
 
 | API area | Current facade | Status |
