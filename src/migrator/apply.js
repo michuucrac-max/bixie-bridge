@@ -96,10 +96,18 @@ export async function applyDiscordToMatadorMigration(projectPath, report) {
 
   const manifestPath = path.join(root, "package.json");
   let manifest;
+  let manifestExisted = true;
   try {
     manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   } catch (error) {
-    throw new Error("A valid package.json is required before applying this migration.", { cause: error });
+    if (error.code !== "ENOENT") {
+      throw new Error("package.json exists but is not valid JSON; repair it before migrating.", { cause: error });
+    }
+    manifestExisted = false;
+    const projectName = path.basename(root).toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "bixie-bridge-project";
+    manifest = { name: projectName, version: "1.0.0", private: true };
   }
 
   const manifestResult = updateManifest(manifest);
@@ -136,22 +144,25 @@ export async function applyDiscordToMatadorMigration(projectPath, report) {
   const backupEntries = [];
   for (const absolute of changes.keys()) {
     const relative = path.relative(root, absolute);
+    if (absolute === manifestPath && !manifestExisted) {
+      backupEntries.push({ absolute, created: true, backupPath: null });
+      continue;
+    }
     const backupPath = path.join(backupRoot, relative);
     await mkdir(path.dirname(backupPath), { recursive: true });
     await copyFile(absolute, backupPath);
-    backupEntries.push({ absolute, backupPath });
+    backupEntries.push({ absolute, created: false, backupPath });
   }
 
-  const applied = [];
   try {
     for (const [absolute, contents] of changes) {
       await atomicWrite(absolute, contents);
-      applied.push(absolute);
     }
   } catch (error) {
     for (const entry of backupEntries) {
       try {
-        await copyFile(entry.backupPath, entry.absolute);
+        if (entry.created) await rm(entry.absolute, { force: true });
+        else await copyFile(entry.backupPath, entry.absolute);
       } catch {}
     }
     throw new Error(
@@ -174,6 +185,16 @@ export async function applyDiscordToMatadorMigration(projectPath, report) {
     source_modified: true,
     automatic_rewrite_available: true,
     source_files_rewritten: rewrittenFiles,
+    changed_files: [
+      ...rewrittenFiles,
+      "package.json",
+      ...(envExampleCreated ? [".env.bridge.example"] : [])
+    ],
+    created_files: [
+      ...(!manifestExisted ? ["package.json"] : []),
+      ...(envExampleCreated ? [".env.bridge.example"] : [])
+    ],
+    manifest_created: !manifestExisted,
     import_specifiers_rewritten: rewrittenImports,
     discord_js_dependency_removed: manifestResult.removedDiscordDependency,
     bridge_dependency: BRIDGE_GIT_DEPENDENCY,
