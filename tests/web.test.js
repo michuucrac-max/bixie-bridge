@@ -221,7 +221,7 @@ test("pasted Python Nextcord code is detected by content even with a JavaScript 
       "async def on_ready():",
       "    print('ready')",
       ""
-    ].join("\\n");
+    ].join("\n");
     const response = await fetch(baseUrl + "/api/snippets/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -242,15 +242,15 @@ test("pasted Python Nextcord code is detected by content even with a JavaScript 
 test("snippet preview accepts Java, C#, Go, Rust, PHP, Lua and web source files", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const samples = [
-      ["sample.java", "import net.dv8tion.jda.api.JDA;\\npublic class Bot {}"],
-      ["sample.cs", "using Discord.WebSocket;\\npublic class Bot {}"],
-      ["sample.go", "package main\\nfunc main() {}"],
-      ["sample.rs", "use serenity::prelude::*;\\nfn main() {}"],
-      ["sample.php", "<?php\\n$bot = new Bot();"],
+      ["sample.java", "import net.dv8tion.jda.api.JDA;\npublic class Bot {}"],
+      ["sample.cs", "using Discord.WebSocket;\npublic class Bot {}"],
+      ["sample.go", "package main\nfunc main() {}"],
+      ["sample.rs", "use serenity::prelude::*;\nfn main() {}"],
+      ["sample.php", "<?php\n$bot = new Bot();"],
       ["sample.lua", "local discordia = require('discordia')"],
       ["sample.html", "<!doctype html><html><body>hi</body></html>"],
       ["sample.css", "body { color: white; }"],
-      ["sample.json", "{\\n  \"name\": \"bot\"\\n}"]
+      ["sample.json", "{\n  \"name\": \"bot\"\n}"]
     ];
     for (const [fileName, code] of samples) {
       const response = await fetch(baseUrl + "/api/snippets/preview", {
