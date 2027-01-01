@@ -167,7 +167,7 @@ test("pasted Discord.js snippets return a read-only Matator translation preview"
     assert.equal(payload.translation.available, true);
     assert.equal(payload.translation.replacements, 1);
     assert.ok(payload.translation.code.includes("bixie-bridge/discord"));
-    assert.match(payload.translation.note, /Vista previa parcial/);
+    assert.match(payload.translation.note, /Traducción parcial/);
     assert.ok(!payload.translation.code.includes('from "discord.js"'));
   });
 });
