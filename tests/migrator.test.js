@@ -131,12 +131,13 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
     await mkdir(path.join(root, "src"));
     await writeFile(path.join(root, "package.json"), JSON.stringify({
       name: "sample-bot",
-      dependencies: { "discord.js": "^14.0.0", dotenv: "^16.0.0" },
+      dependencies: { "discord.js": "^14.0.0", "@discordjs/builders": "^1.0.0", dotenv: "^16.0.0" },
       devDependencies: { vitest: "^2.0.0" }
     }, null, 2));
     const source = [
       'import { Client, GatewayIntentBits } from "discord.js";',
       'import { SlashCommandBuilder } from "discord.js/builders";',
+      'import { SlashCommandBuilder as ExternalBuilder } from "@discordjs/builders";',
       'const lazy = await import("discord.js");',
       'const sdk = require("discord.js");',
       'import "discord.js";',
@@ -152,7 +153,7 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
     const originalBackup = await readFile(backupFile, "utf8");
 
     assert.equal(applied.status, "prepared");
-    assert.equal(applied.import_specifiers_rewritten, 5);
+    assert.equal(applied.import_specifiers_rewritten, 6);
     assert.match(changed, /from "bixie-bridge\/discord"/);
     assert.match(changed, /from "bixie-bridge\/builders"/);
     assert.match(changed, /import\("bixie-bridge\/discord"\)/);
@@ -161,6 +162,7 @@ test("apply creates a backup and rewrites only supported Discord.js imports", as
     assert.match(changed, /"discord\.js is mentioned in this string"/);
     assert.equal(manifest.dependencies["bixie-bridge"], "github:michuucrac-max/bixie-bridge#main");
     assert.equal(Object.hasOwn(manifest.dependencies, "discord.js"), false);
+    assert.equal(Object.hasOwn(manifest.dependencies, "@discordjs/builders"), false);
     assert.equal(manifest.dependencies.dotenv, "^16.0.0");
     assert.equal(originalBackup, source);
     assert.equal(applied.env_example_created, true);
@@ -204,6 +206,34 @@ test("apply refuses projects without a supported import and leaves manifest inta
     );
     const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
     assert.equal(manifest.dependencies["discord.js"], "^14.0.0");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test("analyzer detects member, moderation, reaction, thread, invite, poll and automod features", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "bridge-feature-scan-"));
+  try {
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      name: "feature-bot",
+      dependencies: { "discord.js": "^14.0.0" }
+    }));
+    await writeFile(path.join(root, "index.js"), [
+      'client.on("guildMemberAdd", member => member.roles.add(role));',
+      'client.on("messageReactionAdd", reaction => reaction.message);',
+      'channel.threads.create({ name: "help" });',
+      'guild.invites.fetch();',
+      'message.react("thumb");',
+      'guild.bans.fetch();',
+      'const poll = new PollBuilder();',
+      'client.on("autoModerationActionExecution", handler);'
+    ].join("\n"));
+    const report = await analyzeProject(root);
+    const ids = report.features.map(feature => feature.id);
+    for (const id of ["members", "moderation", "reactions", "threads", "invites", "polls", "automod"]) {
+      assert.ok(ids.includes(id), "missing feature: " + id);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
