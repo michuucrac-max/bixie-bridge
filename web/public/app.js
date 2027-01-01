@@ -22,9 +22,10 @@ const snippetEditor = document.querySelector("#snippet-editor");
 const snippetExpand = document.querySelector("#snippet-expand");
 const snippetOpenFile = document.querySelector("#snippet-open-file");
 const snippetLocalFile = document.querySelector("#snippet-local-file");
-const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown" };
+const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown", busy: false };
 const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const availableRoutes = document.querySelector("#available-routes");
 
 const LANGUAGE_KEYWORDS = {
   javascript: new Set(["const","let","var","function","return","async","await","new","class","extends","import","from","export","default","if","else","throw","try","catch","for","while","switch","case","break","true","false","null","undefined"]),
@@ -182,12 +183,22 @@ function setStatus(message, kind = "") {
 }
 
 function syncAnalyzeButton() {
-  analyzeButton.disabled = !state.file || !consent.checked;
+  analyzeButton.disabled = !state.file;
   syncSnippetButton();
 }
 
 function syncSnippetButton() {
-  snippetButton.disabled = !snippetInput.value.trim() || !consent.checked;
+  snippetButton.disabled = !snippetInput.value.trim() || snippetState.busy;
+}
+
+function refreshConsentHints() {
+  const message = consent.checked
+    ? "Confirmación activa: puedes enviar el ZIP o el fragmento para análisis temporal."
+    : "Activa esta confirmación para permitir el envío del ZIP o del fragmento al análisis temporal.";
+  const uploadHint = document.querySelector("#consent-hint");
+  const snippetHint = document.querySelector("#snippet-consent-hint");
+  if (uploadHint) uploadHint.textContent = message;
+  if (snippetHint) snippetHint.textContent = message;
 }
 
 function setSnippetStatus(message, kind = "") {
@@ -199,6 +210,49 @@ function setBusy(busy, message) {
   analyzeButton.disabled = busy || !state.file || !consent.checked;
   analyzeButton.querySelector("span:first-child").textContent = busy ? "Analizando…" : "Analizar proyecto";
   if (message) setStatus(message);
+}
+
+async function loadAvailableRoutes() {
+  if (!availableRoutes) return;
+  try {
+    const response = await fetch("/api/routes", { headers: { "Accept": "application/json" } });
+    const payload = await response.json();
+    if (!response.ok || !Array.isArray(payload.routes)) {
+      throw new Error(payload.error || "No se pudo cargar el catálogo de rutas.");
+    }
+    availableRoutes.replaceChildren();
+    for (const route of payload.routes) {
+      const card = document.createElement("article");
+      card.className = "route-card";
+      const head = document.createElement("div");
+      head.className = "route-card-head";
+      const title = document.createElement("strong");
+      title.textContent = route.source + " → " + route.target;
+      const status = document.createElement("span");
+      status.className = "route-status";
+      status.textContent = route.status === "available" ? "Ruta activa" : "En desarrollo";
+      head.append(title, status);
+      const description = document.createElement("p");
+      description.textContent = route.description;
+      const meta = document.createElement("p");
+      meta.className = "route-meta";
+      meta.textContent = (route.languages || []).join(" · ") + " — " + route.mode;
+      card.append(head, description, meta);
+      availableRoutes.append(card);
+    }
+    if (!payload.routes.length) {
+      const empty = document.createElement("p");
+      empty.className = "route-loading";
+      empty.textContent = "Todavía no hay rutas publicadas para este destino.";
+      availableRoutes.append(empty);
+    }
+  } catch (error) {
+    availableRoutes.replaceChildren();
+    const message = document.createElement("p");
+    message.className = "route-loading";
+    message.textContent = error.message || "No se pudo cargar el catálogo de rutas.";
+    availableRoutes.append(message);
+  }
 }
 
 function humanPlatform(value) {
@@ -457,7 +511,8 @@ async function analyzeSnippet({ automatic = false } = {}) {
   }
 
   const requestId = ++snippetState.request;
-  snippetButton.disabled = true;
+  snippetState.busy = true;
+  syncSnippetButton();
   snippetButton.querySelector("span:first-child").textContent = automatic ? "Actualizando…" : "Analizando…";
   setSnippetStatus("Analizando el fragmento sin ejecutarlo…");
   try {
@@ -483,6 +538,7 @@ async function analyzeSnippet({ automatic = false } = {}) {
     }
   } finally {
     if (requestId === snippetState.request) {
+      snippetState.busy = false;
       snippetButton.querySelector("span:first-child").textContent = "Analizar y traducir";
       syncSnippetButton();
     }
@@ -516,6 +572,7 @@ function setSelectedFile(file) {
 
 fileInput.addEventListener("change", () => setSelectedFile(fileInput.files?.[0]));
 consent.addEventListener("change", () => {
+  refreshConsentHints();
   syncAnalyzeButton();
   if (!consent.checked) {
     clearTimeout(snippetState.timer);
@@ -631,7 +688,14 @@ dropzone.addEventListener("drop", event => {
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!state.file || !consent.checked) return;
+  if (!state.file) {
+    setStatus("Selecciona un ZIP antes de analizar el proyecto.", "error");
+    return;
+  }
+  if (!consent.checked) {
+    setStatus("Confirma que tienes permiso y que retiraste los datos confidenciales.", "error");
+    return;
+  }
   results.hidden = true;
   setBusy(true, "Subiendo y analizando el proyecto…");
   const data = new FormData();
@@ -673,24 +737,35 @@ prepareButton.addEventListener("click", async () => {
 });
 
 downloadButton.addEventListener("click", () => {
-  if (!state.id) return;
+  if (!state.id) {
+    setStatus("Analiza un proyecto ZIP antes de descargarlo.", "error");
+    return;
+  }
   window.location.assign("/api/projects/" + state.id + "/download");
 });
 
 deleteButton.addEventListener("click", async () => {
-  if (!state.id) return;
+  if (!state.id) {
+    setStatus("No hay una sesión de proyecto para eliminar.", "error");
+    return;
+  }
   deleteButton.disabled = true;
   try {
-    await fetch("/api/projects/" + state.id, { method: "DELETE" });
-  } catch {}
-  sessionStorage.removeItem("bixie-bridge-project");
-  state.id = null;
-  state.analysis = null;
-  state.prepared = false;
-  state.expiresAt = null;
-  results.hidden = true;
-  deleteButton.disabled = false;
-  setStatus("Proyecto eliminado de la sesión.", "success");
+    const response = await fetch("/api/projects/" + state.id, { method: "DELETE" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "No se pudo eliminar la sesión.");
+    sessionStorage.removeItem("bixie-bridge-project");
+    state.id = null;
+    state.analysis = null;
+    state.prepared = false;
+    state.expiresAt = null;
+    results.hidden = true;
+    setStatus("Proyecto eliminado de la sesión.", "success");
+  } catch (error) {
+    setStatus(error.message || "No se pudo eliminar el proyecto.", "error");
+  } finally {
+    deleteButton.disabled = false;
+  }
 });
 
 async function restoreSession() {
@@ -709,6 +784,8 @@ async function restoreSession() {
   }
 }
 
+refreshConsentHints();
 syncAnalyzeButton();
 syncSnippetButton();
+void loadAvailableRoutes();
 void restoreSession();
