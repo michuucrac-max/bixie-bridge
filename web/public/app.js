@@ -207,7 +207,7 @@ function setSnippetStatus(message, kind = "") {
 }
 
 function setBusy(busy, message) {
-  analyzeButton.disabled = busy || !state.file || !consent.checked;
+  analyzeButton.disabled = busy || !state.file;
   analyzeButton.querySelector("span:first-child").textContent = busy ? "Analizando…" : "Analizar proyecto";
   if (message) setStatus(message);
 }
