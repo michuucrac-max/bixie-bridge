@@ -294,8 +294,8 @@ test("Python Nextcord ZIP receives a prepared Bridge compatibility package and r
         "async def on_ready():",
         "    print('ready')",
         ""
-      ].join("\\n"),
-      "sample-python-bot/requirements.txt": "nextcord>=2.0\\n"
+      ].join("\n"),
+      "sample-python-bot/requirements.txt": "nextcord>=2.0\n"
     });
     const form = new FormData();
     form.append("project", new Blob([archive], { type: "application/zip" }), "sample-python-bot.zip");
@@ -322,7 +322,7 @@ test("Python Nextcord ZIP receives a prepared Bridge compatibility package and r
 test("Discord.js projects without package.json do not show a broken preparation route", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const archive = await createZip({
-      "sample-bot/index.js": 'import { Client } from "discord.js";\\nconst bot = new Client();\\n'
+      "sample-bot/index.js": 'import { Client } from "discord.js";\nconst bot = new Client();\n'
     });
     const form = new FormData();
     form.append("project", new Blob([archive], { type: "application/zip" }), "sample-bot.zip");
