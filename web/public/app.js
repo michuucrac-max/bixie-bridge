@@ -350,6 +350,22 @@ function renderSnippetPreview(payload) {
     snippetFileName.value = payload.analyzed_file_name;
   }
   document.querySelector("#snippet-preview-note").textContent = translation.note;
+  const translationSteps = document.querySelector("#snippet-translation-steps");
+  translationSteps.replaceChildren();
+  if (Array.isArray(translation.steps) && translation.steps.length) {
+    const heading = document.createElement("strong");
+    heading.textContent = "Pasos para adaptar este código";
+    const list = document.createElement("ol");
+    for (const step of translation.steps) {
+      const item = document.createElement("li");
+      item.textContent = step;
+      list.append(item);
+    }
+    translationSteps.append(heading, list);
+    translationSteps.hidden = false;
+  } else {
+    translationSteps.hidden = true;
+  }
   document.querySelector("#snippet-output-title").textContent =
     translation.mode === "compatibility-facade" ? "Código fuente · fachada Python"
       : translation.available ? "Código adaptado · vista previa" : "Código original · sin cambios";
