@@ -46,6 +46,8 @@ function escapeCode(value) {
 function quickDetectLanguage(code) {
   const source = String(code || "");
   if (/(?:from\s+(?:discord|nextcord|disnake)\b|import\s+(?:discord|nextcord|disnake)\b|async\s+def\s+|@(?:bot|client)\.(?:event|command))/.test(source)) return "python";
+  if (/(?:interface\s+\w+\s*\{|type\s+\w+\s*=|:\s*(?:string|number|boolean|Promise)(?:<[^>]+>)?)/.test(source)) return "typescript";
+  if (/(?:return\s*\(\s*<[A-Za-z]|=>\s*<[A-Za-z]|<[A-Z][A-Za-z0-9]*(?:\s|>))/.test(source)) return "jsx";
   if (/<\?php/.test(source)) return "php";
   if (/(?:use\s+(?:serenity|twilight)::|#\[tokio::main\]|fn\s+main\s*\()/.test(source)) return "rust";
   if (/(?:package\s+main\s*\n|func\s+main\s*\()/.test(source)) return "go";
