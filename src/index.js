@@ -13,7 +13,7 @@ export { CallbackDriver, BridgeDriverError } from "./compat/driver.js";
 export { MatadorDriver } from "./drivers/matador.js";
 export { analyzeProject, formatAnalysisReport } from "./migrator/analyzer.js";
 export { FRAMEWORK_CATALOG, detectFrameworks } from "./migrator/frameworks.js";
-export { applyDiscordToMatadorMigration } from "./migrator/apply.js";
+export { applyDiscordToMatadorMigration, applyPythonDiscordToMatadorMigration } from "./migrator/apply.js";
 export * as DiscordCompat from "./compat/discord.js";
 
 export {
@@ -62,7 +62,7 @@ export * from "./compat/discord.js";
 export { default } from "./compat/discord.js";
 
 export { detectSourceLanguage, normalizeSnippetFilename, supportedSourceLanguages } from "./migrator/language.js";
-export { translateSourcePreview } from "./migrator/translation.js";
+export { getAvailableTranslationRoutes, getProjectTranslationRoute, translateSourcePreview } from "./migrator/translation.js";
 export { erisMessageEvent, erisChannelEvent, erisRoleEvent } from "./adapters/eris.js";
 export { discordenoMessageEvent, discordenoChannelEvent, discordenoRoleEvent } from "./adapters/discordeno.js";
 export { erisMessageToMatadorCards, discordenoMessageToMatadorCards } from "./translators/sdk-messages.js";
