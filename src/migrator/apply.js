@@ -196,7 +196,7 @@ function pythonBridgeEnvironmentTemplate() {
     "# Keep your existing bot token variable in your secret manager.",
     "# Do not commit real tokens or passwords to this file.",
     ""
-  ].join("\\n");
+  ].join("\n");
 }
 
 /**
@@ -220,7 +220,7 @@ export async function applyPythonDiscordToMatadorMigration(projectPath, report) 
   const generated = [
     {
       relativePath: "requirements-bixie-bridge.txt",
-      contents: PYTHON_BRIDGE_DEPENDENCY + "\\n"
+      contents: PYTHON_BRIDGE_DEPENDENCY + "\n"
     },
     {
       relativePath: "BIXIE-BRIDGE-PYTHON-MIGRATION.md",
@@ -254,7 +254,7 @@ export async function applyPythonDiscordToMatadorMigration(projectPath, report) 
         "Comandos complejos, interacciones, permisos, voz, extensiones y funciones exclusivas de cada SDK pueden requerir cambios manuales.",
         "Esta preparación no ejecuta el proyecto ni valida credenciales, comandos o conexiones.",
         ""
-      ].join("\\n")
+      ].join("\n")
     },
     {
       relativePath: ".env.bridge.example",
