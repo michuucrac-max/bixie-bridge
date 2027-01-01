@@ -9,7 +9,7 @@ description = "Open-source universal bot portability and file-transfer toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-authors = [{ name = "Nachikiu" }, { name = "Ellie" }, { name = "Bixie project contributors" }]
+authors = [{ name = "Nachi" }, { name = "Ellie" }, { name = "Bixie project contributors" }]
 keywords = ["discord", "matador", "bridge", "universal", "file-transfer", "bot-migration", "compatibility", "adapter"]
 classifiers = [
   "Development Status :: 3 - Alpha",
