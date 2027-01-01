@@ -316,6 +316,12 @@ test("Python Nextcord ZIP receives a prepared Bridge compatibility package and r
     assert.ok(prepared.patches.some(item => item.path === "requirements-bixie-bridge.txt" && item.created));
     assert.ok(prepared.patches.some(item => item.path === "BIXIE-BRIDGE-PYTHON-MIGRATION.md" && item.created));
     assert.ok(prepared.patches.some(item => item.path === ".env.bridge.example" && item.created));
+
+    const refreshed = await fetch(baseUrl + "/api/projects/" + project.id);
+    const current = await refreshed.json();
+    assert.equal(refreshed.status, 200);
+    assert.equal(current.prepared, true);
+    assert.equal(current.can_prepare, false);
   });
 });
 
