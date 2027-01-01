@@ -19,11 +19,11 @@ The server listens on `0.0.0.0` and uses the `PORT` environment variable (defaul
 2. Bridge extracts it with archive path, symlink, file-count and expanded-size checks.
 3. The existing static analyser reports SDKs, source files and platform-specific features.
 4. The web workspace selects a preparation route from the detected SDK, source files and target:
-   - Discord.js → Matator: rewrites supported import specifiers and updates `package.json`.
+   - Discord.js → Matator: rewrites supported import specifiers and updates `package.json` (creating a minimal manifest when the project does not have one).
    - Python discord.py / Pycord / Nextcord / Disnake → Matator: generates a Bridge requirements file, migration instructions and a safe environment template; it preserves the original Python source.
 5. Review every generated or modified file and download the ZIP with the report.
 
-These are **partial preparation routes**, not complete API translations. The JavaScript route does not convert every event, command, permission, interaction, voice feature or external integration. The Python route uses the packaged partial compatibility facade; SDK-specific and unsupported APIs still require manual work. The project code is never run by the web server.
+These are **partial preparation routes**, not complete API translations. The JavaScript route does not convert every event, command, permission, interaction, voice feature or external integration. The Python route uses the packaged partial compatibility facade; SDK-specific and unsupported APIs still require manual work. Before reinstalling project dependencies, remove the original Discord SDK entries from dependency manifests and lockfiles because they conflict with Bridge's compatibility namespaces. The project code is never run by the web server.
 
 The active catalogue is available at `GET /api/routes`. It lists only routes that have a corresponding preparation implementation. A recognized language or framework that does not match an active route receives a compatibility diagnosis instead of a fabricated conversion.
 
