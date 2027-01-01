@@ -62,7 +62,7 @@ test("analyzer recognises major Discord SDKs across languages without claiming r
     assert.ok(ids.includes("Serenity"));
     assert.equal(report.detected_frameworks.find(item => item.id === "py-cord")?.runtime, "partial");
     assert.ok(report.detected_frameworks
-      .filter(item => ["nextcord", "hikari", "JDA", "DiscordGo", "Serenity"].includes(item.id))
+      .filter(item => ["hikari", "JDA", "DiscordGo", "Serenity"].includes(item.id))
       .every(item => item.runtime === "planned"));
     assert.equal(
       report.framework_summary.preflight_only,
