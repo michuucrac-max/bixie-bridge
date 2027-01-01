@@ -293,7 +293,8 @@ function publicReport(report) {
 }
 
 function canPrepareMigration(session) {
-  return Boolean(getProjectTranslationRoute(session.analysis, session.targetPlatform)) &&
+  return !session.prepared &&
+    Boolean(getProjectTranslationRoute(session.analysis, session.targetPlatform)) &&
     session.analysis.migration?.source_modified !== true;
 }
 
