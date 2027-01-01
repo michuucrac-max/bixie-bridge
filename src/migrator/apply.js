@@ -19,11 +19,12 @@ async function atomicWrite(filePath, contents) {
 }
 
 function rewriteDiscordImports(source) {
-  const expression = /(\bfrom\s*|\bimport\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(["'])discord\.js(\/builders)?\2/g;
+  const expression = /(\bfrom\s*|\bimport\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)(["'])(discord\.js(?:\/builders)?|@discordjs\/builders)\2/g;
   let replacements = 0;
-  const output = source.replace(expression, (_match, prefix, quote, suffix = "") => {
+  const output = source.replace(expression, (_match, prefix, quote, specifier) => {
     replacements += 1;
-    const target = suffix === "/builders" ? "bixie-bridge/builders" : "bixie-bridge/discord";
+    const target = specifier.endsWith("/builders") || specifier === "@discordjs/builders"
+      ? "bixie-bridge/builders" : "bixie-bridge/discord";
     return prefix + quote + target + quote;
   });
   return { output, replacements };
@@ -42,9 +43,11 @@ function updateManifest(manifest) {
   for (const section of DEPENDENCY_SECTIONS) {
     const dependencies = next[section];
     if (!dependencies || typeof dependencies !== "object") continue;
-    if (Object.hasOwn(dependencies, "discord.js")) {
-      delete dependencies["discord.js"];
-      removedDiscordDependency = true;
+    for (const dependency of ["discord.js", "@discordjs/builders"]) {
+      if (Object.hasOwn(dependencies, dependency)) {
+        delete dependencies[dependency];
+        removedDiscordDependency = true;
+      }
     }
     if (Object.keys(dependencies).length === 0) delete next[section];
   }
