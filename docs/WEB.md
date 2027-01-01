@@ -13,10 +13,10 @@ npm run start:web
 
 The server listens on `0.0.0.0` and uses the `PORT` environment variable (default `3000`). Start it with `npm start` or `npm run start:web`. Set `TRUST_PROXY=1` only when the hosting proxy overwrites `X-Forwarded-For` with a trusted client address. Set Altare's health check path to `/healthz`.
 
-## Project ZIP workflow
+## Project and source-code upload workflow
 
-1. Upload one project ZIP (maximum 25 MB).
-2. Bridge extracts it with archive path, symlink, file-count and expanded-size checks.
+1. Upload one project ZIP (maximum 25 MB) or one standalone source file. Direct source uploads accept JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS and JSON.
+2. Bridge extracts ZIP archives with archive path, symlink, file-count and expanded-size checks. A standalone source file is copied into an isolated temporary project folder; individual source files are limited to 16 MB.
 3. The existing static analyser reports SDKs, source files and platform-specific features.
 4. The web workspace selects a preparation route from the detected SDK, source files and target:
    - Discord.js → Matator: rewrites supported import specifiers and updates `package.json` (creating a minimal manifest when the project does not have one).
@@ -29,7 +29,7 @@ The active catalogue is available at `GET /api/routes`. It lists only routes tha
 
 ## Pasted-code editor and preview
 
-The snippet editor accepts JavaScript, JSX, TypeScript, TSX, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS and JSON. It detects likely language from source signatures and file extension, and corrects a conflicting file extension when the code provides a strong signal. The larger editor includes line numbers, local syntax highlighting, scroll synchronization and an expanded editing mode.
+The snippet editor and direct-file upload accept JavaScript, JSX, TypeScript, TSX, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS and JSON. It detects likely language from source signatures and file extension, and corrects a conflicting file extension when the code provides a strong signal. The larger editor includes line numbers, local syntax highlighting, scroll synchronization and an expanded editing mode.
 
 The editor can also open or accept a dropped local source file, keeps editing local in the browser, supports Tab indentation and Ctrl+Enter to analyze, and only sends the code after the user explicitly starts analysis. The preview displays original and destination code side by side and allows either side to be copied. For discord.js → Matador it currently changes only recognized package imports to the Bridge compatibility entry point. For Python discord.py-family code, it may recommend the partial Python compatibility facade without rewriting the source. For other languages or target routes, it preserves the original code and returns a diagnostic rather than fabricating a conversion.
 
@@ -37,7 +37,7 @@ The editor can also open or accept a dropped local source file, keeps editing lo
 
 ## Upload handling and privacy
 
-- Compressed upload limit: 25 MB.
+- Upload limit: 25 MB for ZIP archives; individual source files are limited to 16 MB.
 - Expanded project limit: 120 MB; maximum 4,000 ZIP entries and 16 MB per file.
 - Temporary session expiry: 45 minutes.
 - Upload concurrency and per-IP upload rate are bounded in process memory.
@@ -69,7 +69,7 @@ Keep the web service on one instance and use HTTPS. Do not expose a public uploa
 
 - `GET /healthz`: service health.
 - `GET /api/routes`: active source-to-Matator preparation routes and their limits.
-- `POST /api/projects`: multipart upload; file field `project`, optional `targetPlatform` (`matador` or `discord`).
+- `POST /api/projects`: multipart upload of one ZIP archive or one supported source-code file; file field `project`, optional `targetPlatform` (`matador` or `discord`).
 - `GET /api/projects/:id`: retrieve the temporary analysis session.
 - `POST /api/projects/:id/prepare`: run the currently supported preparation, when eligible.
 - `GET /api/projects/:id/download`: download the project copy and analysis report.
