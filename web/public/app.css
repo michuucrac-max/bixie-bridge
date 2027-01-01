@@ -411,3 +411,16 @@ body.editor-open { overflow: hidden; }
 .translation-steps strong { display: block; margin-bottom: 7px; color: #d9d3ff; font-size: 10px; }
 .translation-steps ol { margin: 0; padding-left: 18px; }
 .translation-steps li + li { margin-top: 5px; }
+
+
+.editor-shell.file-drop {
+  border-color: #b7aaff;
+  outline: 2px dashed rgba(183,170,255,.55);
+  outline-offset: 3px;
+  background: rgba(112,99,224,.08);
+}
+.editor-shell.file-drop .editor-footnote::after {
+  content: " Suelta el archivo de código para abrirlo.";
+  color: #b9afff;
+  font-weight: 650;
+}
