@@ -25,6 +25,7 @@ const snippetLocalFile = document.querySelector("#snippet-local-file");
 const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown", busy: false };
 const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null, uploading: false };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_SOURCE_FILE_BYTES = 16 * 1024 * 1024;
 const availableRoutes = document.querySelector("#available-routes");
 
 const LANGUAGE_KEYWORDS = {
@@ -569,11 +570,12 @@ function setSelectedFile(file) {
     syncAnalyzeButton();
     return;
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
+  const maximumFileBytes = isZip ? MAX_UPLOAD_BYTES : MAX_SOURCE_FILE_BYTES;
+  if (file.size > maximumFileBytes) {
     state.file = null;
-    fileTitle.textContent = "El archivo supera los 25 MB";
-    fileSubtitle.textContent = "Selecciona un archivo más pequeño";
-    setStatus("El tamaño máximo es 25 MB.", "error");
+    fileTitle.textContent = isZip ? "El ZIP supera los 25 MB" : "El código supera los 16 MB";
+    fileSubtitle.textContent = isZip ? "Selecciona un ZIP más pequeño" : "Selecciona un archivo de código más pequeño";
+    setStatus(isZip ? "El tamaño máximo del ZIP es 25 MB." : "El tamaño máximo de un archivo de código es 16 MB.", "error");
     syncAnalyzeButton();
     return;
   }
