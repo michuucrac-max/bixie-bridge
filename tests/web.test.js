@@ -395,3 +395,42 @@ test("Discord.js projects without package.json receive a generated manifest and 
     assert.ok(prepared.patches.some(item => item.path === "index.js"));
   });
 });
+
+
+test("pasted snippets can explicitly select a language and normalize the source extension", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const response = await fetch(baseUrl + "/api/snippets/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: "import discord\\nfrom discord.ext import commands\\nbot = commands.Bot(command_prefix='!')\\n",
+        fileName: "snippet.js",
+        languageId: "python",
+        targetPlatform: "matador"
+      })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.equal(payload.language.id, "python");
+    assert.equal(payload.language.detected_by, "manual");
+    assert.equal(payload.analyzed_file_name, "snippet.py");
+  });
+});
+
+test("pasted snippets reject unknown manually selected languages", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const response = await fetch(baseUrl + "/api/snippets/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        code: "print('hello')",
+        fileName: "snippet.py",
+        languageId: "cobol",
+        targetPlatform: "matador"
+      })
+    });
+    const payload = await response.json();
+    assert.equal(response.status, 400);
+    assert.match(payload.error, /lenguaje seleccionado/);
+  });
+});
