@@ -193,8 +193,8 @@ function syncSnippetButton() {
 
 function refreshConsentHints() {
   const message = consent.checked
-    ? "Confirmación activa: puedes enviar el ZIP o el fragmento para análisis temporal."
-    : "Activa esta confirmación para permitir el envío del ZIP o del fragmento al análisis temporal.";
+    ? "Confirmación activa: puedes enviar el ZIP, un archivo de código o un fragmento para análisis temporal."
+    : "Activa esta confirmación para permitir el envío del ZIP, un archivo de código o un fragmento al análisis temporal.";
   const uploadHint = document.querySelector("#consent-hint");
   const snippetHint = document.querySelector("#snippet-consent-hint");
   if (uploadHint) uploadHint.textContent = message;
@@ -402,7 +402,7 @@ function renderProject(payload) {
   } else {
     if (analysis.source_platform === "web") {
       migrationTitle.textContent = "Proyecto web estático detectado";
-      migrationDescription.textContent = "Este ZIP contiene archivos HTML, CSS y JavaScript para navegador. Matator es una plataforma de bots, no un destino de alojamiento web: Bridge puede identificar y diagnosticar estos archivos, pero no convertir este sitio en un bot.";
+      migrationDescription.textContent = "Este proyecto contiene archivos HTML, CSS y JavaScript para navegador. Matator es una plataforma de bots, no un destino de alojamiento web: Bridge puede identificar y diagnosticar estos archivos, pero no convertir este sitio en un bot.";
     } else {
       migrationTitle.textContent = "Diagnóstico listo; traducción automática no disponible";
       migrationDescription.textContent = "Esta ruta todavía no tiene un convertidor automático completo. El informe señala qué funciones requieren un adaptador específico.";
