@@ -23,7 +23,7 @@ const snippetExpand = document.querySelector("#snippet-expand");
 const snippetOpenFile = document.querySelector("#snippet-open-file");
 const snippetLocalFile = document.querySelector("#snippet-local-file");
 const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown", busy: false };
-const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null };
+const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null, uploading: false };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const availableRoutes = document.querySelector("#available-routes");
 
@@ -183,7 +183,7 @@ function setStatus(message, kind = "") {
 }
 
 function syncAnalyzeButton() {
-  analyzeButton.disabled = !state.file;
+  analyzeButton.disabled = state.uploading || !state.file;
   syncSnippetButton();
 }
 
@@ -207,7 +207,8 @@ function setSnippetStatus(message, kind = "") {
 }
 
 function setBusy(busy, message) {
-  analyzeButton.disabled = busy || !state.file;
+  state.uploading = Boolean(busy);
+  analyzeButton.disabled = state.uploading || !state.file;
   analyzeButton.querySelector("span:first-child").textContent = busy ? "Analizando…" : "Analizar proyecto";
   if (message) setStatus(message);
 }
@@ -696,6 +697,7 @@ dropzone.addEventListener("drop", event => {
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (state.uploading) return;
   if (!state.file) {
     setStatus("Selecciona un ZIP antes de analizar el proyecto.", "error");
     return;
