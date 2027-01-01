@@ -20,6 +20,8 @@ const snippetHighlight = document.querySelector("#snippet-highlight");
 const snippetDetectedLanguage = document.querySelector("#snippet-detected-language");
 const snippetEditor = document.querySelector("#snippet-editor");
 const snippetExpand = document.querySelector("#snippet-expand");
+const snippetOpenFile = document.querySelector("#snippet-open-file");
+const snippetLocalFile = document.querySelector("#snippet-local-file");
 const snippetState = { hasPreview: false, timer: null, request: 0, lastCode: "", outputCode: "", language: "unknown" };
 const state = { file: null, id: null, analysis: null, prepared: false, expiresAt: null };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -135,6 +137,33 @@ async function copyCode(value, description) {
     setSnippetStatus(description + " copiado.", "success");
   } catch (error) {
     setSnippetStatus(error.message || "No se pudo copiar el código.", "error");
+  }
+}
+
+async function loadSnippetFile(file) {
+  if (!file) return;
+  const allowed = /\.(?:js|mjs|cjs|jsx|ts|tsx|py|java|kt|kts|cs|go|rs|php|lua|html|htm|css|json)$/i;
+  if (!allowed.test(file.name)) {
+    setSnippetStatus("Elige un archivo de código con una extensión compatible.", "error");
+    return;
+  }
+  if (file.size > 96 * 1024) {
+    setSnippetStatus("El archivo supera el límite de 96 KB del editor.", "error");
+    return;
+  }
+  try {
+    snippetInput.value = await file.text();
+    snippetFileName.value = file.name;
+    snippetState.hasPreview = false;
+    snippetState.outputCode = "";
+    const bytes = new TextEncoder().encode(snippetInput.value).byteLength;
+    document.querySelector("#snippet-length").textContent = bytes.toLocaleString() + " B / 96 KB";
+    refreshCodeEditor();
+    syncSnippetButton();
+    setSnippetStatus("Archivo cargado localmente. Analízalo cuando esté listo.", "success");
+    snippetInput.focus();
+  } catch (error) {
+    setSnippetStatus(error.message || "No se pudo leer el archivo.", "error");
   }
 }
 
@@ -504,6 +533,51 @@ snippetInput.addEventListener("input", () => {
   syncSnippetButton();
   if (snippetState.hasPreview) scheduleSnippetPreview();
 });
+snippetOpenFile.addEventListener("click", () => snippetLocalFile.click());
+snippetLocalFile.addEventListener("change", () => {
+  void loadSnippetFile(snippetLocalFile.files?.[0]);
+  snippetLocalFile.value = "";
+});
+snippetEditor.addEventListener("dragover", event => {
+  if (!event.dataTransfer?.types?.includes("Files")) return;
+  event.preventDefault();
+  snippetEditor.classList.add("file-drop");
+});
+snippetEditor.addEventListener("dragleave", event => {
+  if (!snippetEditor.contains(event.relatedTarget)) snippetEditor.classList.remove("file-drop");
+});
+snippetEditor.addEventListener("drop", event => {
+  const file = event.dataTransfer?.files?.[0];
+  if (!file) return;
+  event.preventDefault();
+  snippetEditor.classList.remove("file-drop");
+  void loadSnippetFile(file);
+});
+snippetInput.addEventListener("keydown", event => {
+  if (event.key === "Tab") {
+    event.preventDefault();
+    const start = snippetInput.selectionStart;
+    const end = snippetInput.selectionEnd;
+    const value = snippetInput.value;
+    if (start === end) {
+      snippetInput.setRangeText("  ", start, end, "end");
+    } else {
+      const lineStart = value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const nextLine = value.indexOf("\n", end);
+      const lineEnd = nextLine < 0 ? value.length : nextLine;
+      const selected = value.slice(lineStart, lineEnd);
+      const updated = event.shiftKey
+        ? selected.replace(/^(?: {1,2}|\t)/gm, "")
+        : selected.replace(/^/gm, "  ");
+      snippetInput.setRangeText(updated, lineStart, lineEnd, "select");
+    }
+    snippetInput.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+    event.preventDefault();
+    void analyzeSnippet();
+  }
+});
+
 snippetInput.addEventListener("scroll", alignEditorScroll, { passive: true });
 snippetExpand.addEventListener("click", () => {
   setEditorExpanded(!snippetEditor.classList.contains("expanded"));
