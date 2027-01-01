@@ -80,7 +80,7 @@ const FEATURE_RULES = [
     compatibility: "review",
     pattern: /(?:GuildScheduledEvent|ScheduledEvent|scheduled_event|schedule_event)/g,
     note: "Scheduling semantics and event capabilities vary by platform."
-  }
+  },
   {
     id: "members",
     label: "Member events and member management",
