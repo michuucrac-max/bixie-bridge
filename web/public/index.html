@@ -114,6 +114,7 @@
               <span>Analizar y traducir</span><span aria-hidden="true">→</span>
             </button>
           </div>
+          <p id="snippet-consent-hint" class="field-hint snippet-consent-hint">Activa la confirmación de permiso para habilitar el envío del fragmento al análisis temporal.</p>
           <p id="snippet-status" class="inline-status" role="status" aria-live="polite"></p>
           <section id="snippet-preview" class="snippet-preview" hidden aria-live="polite">
             <div class="snippet-preview-head">
@@ -150,18 +151,21 @@
           <label class="field-label" for="target-platform">Plataforma de destino</label>
           <div class="select-wrap">
             <select id="target-platform" name="targetPlatform">
-              <option value="matador">Matator</option>
-              <option value="discord">Discord (solo diagnóstico en esta versión)</option>
+              <option value="matador">Matator · destino disponible</option>
             </select>
             <span aria-hidden="true">⌄</span>
           </div>
-          <p class="field-hint">La primera preparación automática disponible es Discord.js → Matator. El resto de rutas genera un diagnóstico de compatibilidad.</p>
+          <p class="field-hint">Bridge selecciona la ruta según el SDK y los archivos detectados. Solo se muestran como disponibles las rutas con una preparación comprobable.</p>
+          <div id="available-routes" class="available-routes" role="status" aria-live="polite">
+            <p class="route-loading">Cargando rutas de traducción…</p>
+          </div>
         </div>
 
         <label class="consent-row">
           <input id="upload-consent" type="checkbox" required>
           <span>Confirmo que tengo permiso para compartir este proyecto o fragmento y que he retirado tokens, contraseñas y demás datos confidenciales.</span>
         </label>
+        <p id="consent-hint" class="field-hint consent-hint">La confirmación habilita el envío del ZIP o del fragmento al análisis temporal.</p>
 
         <button id="analyze-button" class="primary-button" type="submit" disabled>
           <span>Analizar proyecto</span><span class="button-arrow" aria-hidden="true">↗</span>
