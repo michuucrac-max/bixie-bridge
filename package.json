@@ -26,7 +26,12 @@
     "./queue": "./src/core/task-queue.js",
     "./diagnostics": "./src/core/diagnostics.js",
     "./events": "./src/adapters/lifecycle.js",
-    "./universal": "./src/universal.js"
+    "./universal": "./src/universal.js",
+    "./language": "./src/migrator/language.js",
+    "./translation": "./src/migrator/translation.js",
+    "./eris": "./src/adapters/eris.js",
+    "./discordeno": "./src/adapters/discordeno.js",
+    "./sdk-messages": "./src/translators/sdk-messages.js"
   },
   "files": [
     "src/",
