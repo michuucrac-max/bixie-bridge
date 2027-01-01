@@ -57,11 +57,16 @@ export function detectSourceLanguage(code, fileName = "") {
 
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
   const strongest = ranked[0];
-  const strongId = strongest && strongest[1] >= 6 ? strongest[0] : null;
-  const id = strongId ?? extensionId ?? strongest?.[0] ?? "unknown";
+  const extensionScore = extensionId ? scores.get(extensionId) : undefined;
+  const selected = strongest && extensionScore !== undefined &&
+    strongest[1] - extensionScore <= 1
+    ? [extensionId, extensionScore]
+    : strongest;
+  const strongId = selected && selected[1] >= 6 ? selected[0] : null;
+  const id = strongId ?? extensionId ?? selected?.[0] ?? "unknown";
   const info = LANGUAGES[id];
-  const confidence = strongId ? Math.min(0.99, 0.65 + strongest[1] / 40)
-    : extensionId ? 0.95 : strongest ? Math.min(0.7, strongest[1] / 10) : 0;
+  const confidence = strongId ? Math.min(0.99, 0.65 + selected[1] / 40)
+    : extensionId ? 0.95 : selected ? Math.min(0.7, selected[1] / 10) : 0;
   const reason = strongId && strongId !== extensionId ? "content"
     : extensionId ? "extension"
       : strongId ? "content" : "unknown";
