@@ -356,7 +356,8 @@ Documentation:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Migration and API compatibility](docs/MIGRATION.md)
 - [Installation and integration](docs/INTEGRATION.md)
-- [Compatibility matrix](docs/COMPATIBILITY.md)\n- [Versions and toolchains](docs/VERSIONS.md)\n- [Framework support](docs/FRAMEWORKS.md)
+- [Compatibility matrix](docs/COMPATIBILITY.md)
+- [Source SDK adapters](docs/SOURCE_ADAPTERS.md)\n- [Versions and toolchains](docs/VERSIONS.md)\n- [Framework support](docs/FRAMEWORKS.md)
 - [Event schema](protocol/v1/event.schema.json)
 
 ## Credits
