@@ -220,6 +220,7 @@ function setBusy(busy, message) {
   analyzeButton.disabled = state.uploading || !state.file;
   analyzeButton.querySelector("span:first-child").textContent = busy ? "Analizando…" : "Analizar proyecto";
   if (message) setStatus(message);
+  syncSnippetButton();
 }
 
 async function loadAvailableRoutes() {
