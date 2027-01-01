@@ -540,7 +540,21 @@ export function createBridgeWebServer(options = {}) {
           throw httpError(400, "Selecciona una plataforma de destino válida.");
         }
 
-        const language = detectSourceLanguage(code, fileName);
+        const requestedLanguageId = typeof body.languageId === "string" ? body.languageId : "auto";
+        const availableLanguages = supportedSourceLanguages();
+        if (requestedLanguageId !== "auto" && !availableLanguages.some(language => language.id === requestedLanguageId)) {
+          throw httpError(400, "El lenguaje seleccionado no está disponible en Bridge.");
+        }
+        const detectedLanguage = detectSourceLanguage(code, fileName);
+        const selectedLanguage = requestedLanguageId === "auto"
+          ? detectedLanguage
+          : {
+              ...availableLanguages.find(language => language.id === requestedLanguageId),
+              confidence: 1,
+              detected_by: "manual",
+              extension_mismatch: path.extname(fileName).toLowerCase() !== availableLanguages.find(language => language.id === requestedLanguageId).extension
+            };
+        const language = selectedLanguage;
         const effectiveFileName = language.extension_mismatch
           ? normalizeSnippetFilename(fileName, language)
           : fileName;
