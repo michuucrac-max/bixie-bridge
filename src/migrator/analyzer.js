@@ -81,6 +81,69 @@ const FEATURE_RULES = [
     pattern: /(?:GuildScheduledEvent|ScheduledEvent|scheduled_event|schedule_event)/g,
     note: "Scheduling semantics and event capabilities vary by platform."
   }
+  {
+    id: "members",
+    label: "Member events and member management",
+    compatibility: "review",
+    pattern: /(?:guildMemberAdd|guildMemberUpdate|guildMemberRemove|members\\.fetch|members\\.cache|member\\.roles\\.(?:add|remove)|member\\.(?:kick|ban|timeout))/g,
+    note: "Member cache objects, role state and member lifecycle events need explicit identity and event mapping."
+  },
+  {
+    id: "moderation",
+    label: "Moderation actions and bans",
+    compatibility: "review",
+    pattern: /(?:guild\\.bans\\.(?:fetch|create|remove)|moderation\\.action|autoModeration|setTimeout\\s*\\(|\\.timeout\\s*\\(|\\.kick\\s*\\(|\\.ban\\s*\\()/g,
+    note: "Moderation APIs, audit reasons, permission checks and duration rules differ between platforms."
+  },
+  {
+    id: "reactions",
+    label: "Message reactions",
+    compatibility: "review",
+    pattern: /(?:messageReactionAdd|messageReactionRemove|reaction\\.users|reactions\\.cache|\\.react\\s*\\()/g,
+    note: "Reaction events and emoji identity need destination-specific event and permission handling."
+  },
+  {
+    id: "threads",
+    label: "Threads and forum posts",
+    compatibility: "review",
+    pattern: /(?:threads\\.create|threadCreate|threadUpdate|ThreadChannel|startThread\\s*\\(|isThread\\s*\\()/g,
+    note: "Thread lifecycle, forum posts, archive state and parent-channel behavior are not automatically preserved."
+  },
+  {
+    id: "invites",
+    label: "Invites and join tracking",
+    compatibility: "review",
+    pattern: /(?:inviteCreate|inviteDelete|invites\\.create|invites\\.fetch|guild\\.invites)/g,
+    note: "Invite codes, expiry, usage counters and attribution require a destination-specific adapter."
+  },
+  {
+    id: "stickers-emojis",
+    label: "Custom emojis and stickers",
+    compatibility: "unsupported",
+    pattern: /(?:emojis\\.create|emojis\\.cache|stickers\\.create|stickers\\.fetch|stickerCreate|emojiCreate|setEmoji\\s*\\()/g,
+    note: "Custom media upload, animation formats, naming limits and server capacity are platform-specific."
+  },
+  {
+    id: "polls",
+    label: "Polls and poll responses",
+    compatibility: "unsupported",
+    pattern: /(?:PollBuilder|polls\\.create|pollVoteAdd|poll\\s*:\\s*\\{|\.poll\\b)/g,
+    note: "Poll question, answer limits, duration and vote privacy do not have a verified common runtime."
+  },
+  {
+    id: "audit-logs",
+    label: "Audit logs and server activity",
+    compatibility: "review",
+    pattern: /(?:fetchAuditLogs|auditLogs\\.fetch|AuditLogEvent|audit_log_entry)/g,
+    note: "Audit-log availability, event coverage and reason fields vary by platform and permission."
+  },
+  {
+    id: "automod",
+    label: "Auto moderation and rule triggers",
+    compatibility: "unsupported",
+    pattern: /(?:AutoModerationRule|autoModerationActionExecution|auto_moderation_rule|automod\\.create)/g,
+    note: "Automated moderation rule evaluation and trigger actions require a native destination implementation."
+  }
 ];
 
 function countMatches(source, expression) {
