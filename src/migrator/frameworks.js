@@ -3,7 +3,7 @@
  * Detection is not a promise of runtime compatibility.
  */
 const FRAMEWORKS = [
-  { id: "discord.js", name: "discord.js", language: "JavaScript / TypeScript", packages: ["discord.js"], source: /(?:from\s*["']discord\.js(?:\/[^"']*)?["']|require\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\)|import\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\))/, runtime: "partial", note: "Bridge has an initial discord.js-shaped JavaScript facade; API coverage is limited." },
+  { id: "discord.js", name: "discord.js", language: "JavaScript / TypeScript", packages: ["discord.js", "@discordjs/builders"], source: /(?:@discordjs\\/builders|from\s*["']discord\.js(?:\/[^"']*)?["']|require\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\)|import\s*\(\s*["']discord\.js(?:\/[^"']*)?["']\s*\))/, runtime: "partial", note: "Bridge has an initial discord.js-shaped JavaScript facade; API coverage is limited." },
   { id: "eris", name: "Eris", language: "JavaScript", packages: ["eris"], source: /(?:from\s*["']eris["']|require\s*\(\s*["']eris["']\s*\))/, runtime: "planned", note: "Recognised for preflight only; an Eris facade is not implemented." },
   { id: "discordeno", name: "Discordeno", language: "TypeScript", packages: ["discordeno"], source: /(?:from\s*["']@?discordeno(?:\/[^"']*)?["']|require\s*\(\s*["']@?discordeno(?:\/[^"']*)?["']\s*\))/, runtime: "planned", note: "Recognised for preflight only; a Discordeno facade is not implemented." },
   { id: "discord.py", name: "discord.py", language: "Python", packages: ["discord.py"], source: /(?:^|\n)\s*(?:from\s+discord(?:\.[\w.]+)?\s+import|import\s+discord\b)/m, runtime: "partial", note: "Bridge provides an initial Python facade for Client, prefix commands, message events and simple embeds; most discord.py APIs remain unsupported." },
