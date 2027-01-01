@@ -22,12 +22,12 @@ test("language detection follows source syntax when extension is wrong", () => {
   assert.equal(javascriptResult.id, "javascript");
   assert.equal(normalizeSnippetFilename("snippet.py", javascriptResult), "snippet.js");
 
-  const typescript = 'import { Client } from "discord.js";\\ninterface Options { token: string }\\nconst config: Options = { token: "test" };\\n';
+  const typescript = 'import { Client } from "discord.js";\ninterface Options { token: string }\nconst config: Options = { token: "test" };\n';
   const typescriptResult = detectSourceLanguage(typescript, "bot.js");
   assert.equal(typescriptResult.id, "typescript");
   assert.equal(normalizeSnippetFilename("bot.js", typescriptResult), "bot.ts");
 
-  const jsx = "const App = () => <Widget />;\\n";
+  const jsx = "const App = () => <Widget />;\n";
   const jsxResult = detectSourceLanguage(jsx, "view.js");
   assert.equal(jsxResult.id, "jsx");
   assert.equal(normalizeSnippetFilename("view.js", jsxResult), "view.jsx");
