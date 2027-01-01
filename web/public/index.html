@@ -64,19 +64,19 @@
             <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>
           </div>
           <div>
-            <h3>Sube el archivo del proyecto</h3>
-            <p>Selecciona un ZIP de tu proyecto. No necesitas conectar GitHub.</p>
+            <h3>Sube un proyecto o archivo de código</h3>
+            <p>Sube un ZIP completo o un archivo individual de código compatible. No necesitas conectar GitHub.</p>
           </div>
         </div>
 
         <label class="dropzone" id="dropzone" for="project-file">
-          <input id="project-file" name="project" type="file" accept=".zip,application/zip">
+          <input id="project-file" name="project" type="file" accept=".zip,application/zip,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.java,.kt,.kts,.cs,.go,.rs,.php,.lua,.html,.htm,.css,.json">
           <span class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 36 36"><path d="M10 4h11l7 7v20H10z"/><path d="M21 4v8h7M14 20h10M14 25h8"/></svg>
           </span>
-          <strong id="file-title">Arrastra tu proyecto aquí</strong>
+          <strong id="file-title">Arrastra un ZIP o archivo de código aquí</strong>
           <span id="file-subtitle">o <span class="browse-text">explora tus archivos</span></span>
-          <span class="file-limit">ZIP · máximo 25 MB</span>
+          <span class="file-limit">ZIP o código · máximo 25 MB</span>
         </label>
 
         <div class="snippet-entry">
@@ -111,7 +111,7 @@
           <div class="snippet-toolbar">
             <span id="snippet-length">0 B / 96 KB</span>
             <button id="analyze-snippet" class="secondary-button" type="button" disabled>
-              <span>Analizar y traducir</span><span aria-hidden="true">→</span>
+              <span>Analizar código</span><span aria-hidden="true">→</span>
             </button>
           </div>
           <p id="snippet-consent-hint" class="field-hint snippet-consent-hint">Activa la confirmación de permiso para habilitar el envío del fragmento al análisis temporal.</p>
@@ -165,7 +165,7 @@
           <input id="upload-consent" type="checkbox" aria-describedby="consent-hint">
           <span>Confirmo que tengo permiso para compartir este proyecto o fragmento y que he retirado tokens, contraseñas y demás datos confidenciales.</span>
         </label>
-        <p id="consent-hint" class="field-hint consent-hint">La confirmación habilita el envío del ZIP o del fragmento al análisis temporal.</p>
+        <p id="consent-hint" class="field-hint consent-hint">La confirmación habilita el envío del ZIP, archivo de código o fragmento al análisis temporal.</p>
 
         <button id="analyze-button" class="primary-button" type="submit" disabled>
           <span>Analizar proyecto</span><span class="button-arrow" aria-hidden="true">↗</span>
