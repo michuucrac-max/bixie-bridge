@@ -183,12 +183,12 @@ function setStatus(message, kind = "") {
 }
 
 function syncAnalyzeButton() {
-  analyzeButton.disabled = state.uploading || !state.file;
+  analyzeButton.disabled = state.uploading || !state.file || !consent.checked;
   syncSnippetButton();
 }
 
 function syncSnippetButton() {
-  snippetButton.disabled = !snippetInput.value.trim() || snippetState.busy;
+  snippetButton.disabled = !consent.checked || !snippetInput.value.trim() || snippetState.busy;
 }
 
 function refreshConsentHints() {
@@ -389,8 +389,11 @@ function renderProject(payload) {
       ? "Incluye las instrucciones Python, la dependencia de Bridge y BIXIE-BRIDGE-REPORT.json. Revisa la compatibilidad antes de ejecutarlo."
       : "Incluye los cambios revisados y BIXIE-BRIDGE-REPORT.json. Recuerda revisar dependencias y APIs específicas antes de ponerlo en producción.";
   } else if (payload.can_prepare) {
-    migrationTitle.textContent = "Preparación disponible · Discord.js → Matator";
-    migrationDescription.textContent = "Bridge puede reescribir imports compatibles y actualizar package.json. No convierte todavía todas las llamadas de API ni ejecuta pruebas.";
+    const pythonRoute = analysis.detected_sdks?.discord_py === true;
+    migrationTitle.textContent = pythonRoute ? "Preparación disponible · Python → Matator" : "Preparación disponible · Discord.js → Matator";
+    migrationDescription.textContent = pythonRoute
+      ? "Bridge prepara una fachada Python parcial para los SDK compatibles. Conserva el código original y señala las APIs que debes revisar."
+      : "Bridge puede reescribir imports compatibles y actualizar package.json. No convierte todavía todas las llamadas de API ni ejecuta pruebas.";
     prepareButton.disabled = false;
     prepareButton.textContent = "Preparar adaptación →";
     renderPatches([]);
@@ -496,7 +499,7 @@ function scheduleSnippetPreview() {
   clearTimeout(snippetState.timer);
   snippetState.request += 1;
   snippetState.busy = false;
-  snippetButton.querySelector("span:first-child").textContent = "Analizar y traducir";
+  snippetButton.querySelector("span:first-child").textContent = "Analizar código";
   syncSnippetButton();
   if (!snippetState.hasPreview || !consent.checked || !snippetInput.value.trim()) return;
   setSnippetStatus("Código actualizado; preparando una nueva vista previa…");
@@ -548,7 +551,7 @@ async function analyzeSnippet({ automatic = false } = {}) {
   } finally {
     if (requestId === snippetState.request) {
       snippetState.busy = false;
-      snippetButton.querySelector("span:first-child").textContent = "Analizar y traducir";
+      snippetButton.querySelector("span:first-child").textContent = "Analizar código";
       syncSnippetButton();
     }
   }
@@ -556,25 +559,27 @@ async function analyzeSnippet({ automatic = false } = {}) {
 
 function setSelectedFile(file) {
   if (!file) return;
-  if (!file.name.toLowerCase().endsWith(".zip")) {
+  const isZip = /\.zip$/i.test(file.name);
+  const isSourceFile = /\.(?:js|mjs|cjs|jsx|ts|tsx|py|java|kt|kts|cs|go|rs|php|lua|html|htm|css|json)$/i.test(file.name);
+  if (!isZip && !isSourceFile) {
     state.file = null;
-    fileTitle.textContent = "Arrastra tu proyecto aquí";
+    fileTitle.textContent = "Arrastra un ZIP o archivo de código aquí";
     fileSubtitle.textContent = "o explora tus archivos";
-    setStatus("Selecciona un archivo .zip.", "error");
+    setStatus("Selecciona un ZIP o un archivo de código compatible.", "error");
     syncAnalyzeButton();
     return;
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     state.file = null;
     fileTitle.textContent = "El archivo supera los 25 MB";
-    fileSubtitle.textContent = "Selecciona un ZIP más pequeño";
+    fileSubtitle.textContent = "Selecciona un archivo más pequeño";
     setStatus("El tamaño máximo es 25 MB.", "error");
     syncAnalyzeButton();
     return;
   }
   state.file = file;
   fileTitle.textContent = file.name;
-  fileSubtitle.textContent = (file.size / (1024 * 1024)).toFixed(2) + " MB · listo para analizar";
+  fileSubtitle.textContent = (file.size / (1024 * 1024)).toFixed(2) + " MB · " + (isZip ? "proyecto ZIP" : "código individual") + " · listo para analizar";
   setStatus("");
   syncAnalyzeButton();
 }
@@ -699,7 +704,7 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   if (state.uploading) return;
   if (!state.file) {
-    setStatus("Selecciona un ZIP antes de analizar el proyecto.", "error");
+    setStatus("Selecciona un ZIP o un archivo de código antes de analizar.", "error");
     return;
   }
   if (!consent.checked) {
@@ -707,7 +712,7 @@ form.addEventListener("submit", async event => {
     return;
   }
   results.hidden = true;
-  setBusy(true, "Subiendo y analizando el proyecto…");
+  setBusy(true, "Enviando y analizando el proyecto…");
   const data = new FormData();
   data.append("project", state.file, state.file.name);
   data.append("targetPlatform", document.querySelector("#target-platform").value);
@@ -748,7 +753,7 @@ prepareButton.addEventListener("click", async () => {
 
 downloadButton.addEventListener("click", () => {
   if (!state.id) {
-    setStatus("Analiza un proyecto ZIP antes de descargarlo.", "error");
+    setStatus("Analiza un proyecto o archivo de código antes de descargarlo.", "error");
     return;
   }
   window.location.assign("/api/projects/" + state.id + "/download");
