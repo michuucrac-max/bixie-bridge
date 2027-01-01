@@ -13,9 +13,9 @@ import yauzl from "yauzl";
 import yazl from "yazl";
 import { createTwoFilesPatch } from "diff";
 import { analyzeProject } from "../src/migrator/analyzer.js";
-import { applyDiscordToMatadorMigration } from "../src/migrator/apply.js";
+import { applyDiscordToMatadorMigration, applyPythonDiscordToMatadorMigration } from "../src/migrator/apply.js";
 import { detectSourceLanguage, normalizeSnippetFilename, supportedSourceLanguages } from "../src/migrator/language.js";
-import { translateSourcePreview } from "../src/migrator/translation.js";
+import { getAvailableTranslationRoutes, getProjectTranslationRoute, translateSourcePreview } from "../src/migrator/translation.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, "public");
@@ -293,37 +293,40 @@ function publicReport(report) {
 }
 
 function canPrepareMigration(session) {
-  return session.targetPlatform === "matador" &&
-    session.analysis.source_platform === "discord" &&
-    session.analysis.detected_sdks?.discord_js === true &&
+  return Boolean(getProjectTranslationRoute(session.analysis, session.targetPlatform)) &&
     session.analysis.migration?.source_modified !== true;
 }
 
 async function buildPatches(session, migrationResult) {
   const backupRoot = path.resolve(session.projectRoot, migrationResult.backup_directory);
-  const changedFiles = [...(migrationResult.source_files_rewritten || []), "package.json"];
+  const changedFiles = migrationResult.changed_files || [
+    ...(migrationResult.source_files_rewritten || []),
+    ...(migrationResult.manifest_modified === false ? [] : ["package.json"]),
+    ...(migrationResult.env_example_created ? [".env.bridge.example"] : [])
+  ];
   const patches = [];
 
-  for (const relativePath of changedFiles.slice(0, 30)) {
+  for (const relativePath of [...new Set(changedFiles)].slice(0, 40)) {
     const originalPath = path.resolve(backupRoot, relativePath);
     const currentPath = path.resolve(session.projectRoot, relativePath);
-    const original = await readFile(originalPath, "utf8");
+    let original = "";
+    let created = true;
+    try {
+      original = await readFile(originalPath, "utf8");
+      created = false;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
     const current = await readFile(currentPath, "utf8");
-    const patch = createTwoFilesPatch(relativePath, relativePath, original, current, "antes", "después");
+    const patch = createTwoFilesPatch(
+      relativePath, relativePath, original, current,
+      created ? "nuevo" : "antes", "después"
+    );
     patches.push({
       path: relativePath,
       patch: patch.slice(0, 14000),
-      truncated: patch.length > 14000
-    });
-  }
-
-  if (migrationResult.env_example_created) {
-    const envPath = path.join(session.projectRoot, ".env.bridge.example");
-    const contents = await readFile(envPath, "utf8");
-    patches.push({
-      path: ".env.bridge.example",
-      patch: createTwoFilesPatch(".env.bridge.example", ".env.bridge.example", "", contents, "antes", "después").slice(0, 14000),
-      created: true
+      truncated: patch.length > 14000,
+      ...(created ? { created: true } : {})
     });
   }
   return patches;
@@ -451,6 +454,15 @@ export function createBridgeWebServer(options = {}) {
       sendJson(response, 200, { status: "ok", service: "bixie-bridge-web" });
       return;
     }
+
+    if (request.method === "GET" && pathname === "/api/routes") {
+      sendJson(response, 200, {
+        target: "matador",
+        routes: getAvailableTranslationRoutes()
+      });
+      return;
+    }
+
 
     if (request.method === "POST" && pathname === "/api/snippets/preview") {
       let ownsPreviewSlot = false;
@@ -637,14 +649,17 @@ export function createBridgeWebServer(options = {}) {
         sendJson(response, 200, { prepared: true, migration: session.analysis.migration, patches: session.patches });
         return;
       }
-      if (!canPrepareMigration(session)) {
+      const route = getProjectTranslationRoute(session.analysis, session.targetPlatform);
+      if (!route || !canPrepareMigration(session)) {
         sendJson(response, 409, {
-          error: "Esta versión solo prepara automáticamente proyectos JavaScript con discord.js cuyo destino sea Matator. Para los demás proyectos ofrecemos un diagnóstico, no una traducción automática."
+          error: "No hay una ruta de preparación compatible con este proyecto. Las rutas activas son Discord.js → Matator y Python (discord.py / Pycord / Nextcord / Disnake) → Matator. Revisa los archivos y dependencias detectados."
         });
         return;
       }
       try {
-        const migration = await applyDiscordToMatadorMigration(session.projectRoot, session.analysis);
+        const migration = route.id === "python-discord-to-matador"
+          ? await applyPythonDiscordToMatadorMigration(session.projectRoot, session.analysis)
+          : await applyDiscordToMatadorMigration(session.projectRoot, session.analysis);
         session.analysis.migration = { ...session.analysis.migration, ...migration };
         session.patches = await buildPatches(session, migration);
         session.prepared = true;
