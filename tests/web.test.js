@@ -319,7 +319,7 @@ test("Python Nextcord ZIP receives a prepared Bridge compatibility package and r
   });
 });
 
-test("Discord.js projects without package.json do not show a broken preparation route", { timeout: 15_000 }, async () => {
+test("Discord.js projects without package.json receive a generated manifest and preparation", { timeout: 25_000 }, async () => {
   await withServer(async baseUrl => {
     const archive = await createZip({
       "sample-bot/index.js": 'import { Client } from "discord.js";\nconst bot = new Client();\n'
@@ -331,6 +331,13 @@ test("Discord.js projects without package.json do not show a broken preparation 
     const project = await response.json();
     assert.equal(response.status, 201, JSON.stringify(project));
     assert.equal(project.analysis.detected_sdks.discord_js, true);
-    assert.equal(project.can_prepare, false);
+    assert.equal(project.can_prepare, true);
+
+    const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
+    const prepared = await prepare.json();
+    assert.equal(prepare.status, 200, JSON.stringify(prepared));
+    assert.equal(prepared.prepared, true);
+    assert.ok(prepared.patches.some(item => item.path === "package.json" && item.created));
+    assert.ok(prepared.patches.some(item => item.path === "index.js"));
   });
 });
