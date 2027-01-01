@@ -19,7 +19,7 @@ This distinction matters: detecting a dependency or import is not proof that Bri
 
 ## Planned implementation order
 
-1. **Python shared family:** expand the initial discord.py / Pycord facade beyond Client, prefix commands, messages and simple embeds. They share the top-level `discord` import namespace, so the installed distribution must be determined from project dependency metadata. Nextcord and Disnake have similar concepts but different package namespaces and version-specific behavior; they need explicit compatibility profiles rather than blind import renames.
+1. **Python shared family:** expand the initial discord.py / Pycord facade beyond Client, prefix commands, messages and simple embeds. They share the top-level `discord` import namespace, so the installed distribution must be determined from project dependency metadata. Nextcord and Disnake now have explicit import aliases for the current partial facade; the next step is to grow and test their API-specific behavior rather than advertise them as full replacements.
 2. **Python distinct models:** Hikari and Interactions.py. These have different event, command and interaction APIs and still require dedicated adapters.
 3. **JavaScript alternatives:** expand the Eris and Discordeno low-level message/event normalizers into separately tested facades. The existing discord.js facade remains independent.
 4. **JVM and .NET:** JDA, Discord4J, Discord.Net and DSharpPlus.
