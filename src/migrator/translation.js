@@ -30,8 +30,7 @@ export function getProjectTranslationRoute(analysis, targetPlatform = analysis?.
 
   const files = analysis.scanned?.files ?? [];
   const hasJavaScript = files.some(file => /\.(?:mjs|cjs|js|jsx|ts|tsx)$/i.test(file));
-  const hasPackageManifest = files.includes("package.json");
-  if (analysis.detected_sdks?.discord_js === true && hasJavaScript && hasPackageManifest) {
+  if (analysis.detected_sdks?.discord_js === true && hasJavaScript) {
     return getAvailableTranslationRoutes()[0];
   }
 
