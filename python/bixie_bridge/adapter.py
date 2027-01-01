@@ -1,5 +1,5 @@
 """SDK-neutral event router for Python host applications."""
-# credits to nachikiu and ellie — contributor attribution only.
+# credits to Nachi and Ellie — contributor attribution only.
 
 from __future__ import annotations
 
