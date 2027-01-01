@@ -33,7 +33,7 @@ a { color: inherit; text-decoration: none; }
 .ambient-one { width: 300px; height: 300px; background: #5140c7; top: 420px; left: -180px; }
 .ambient-two { width: 340px; height: 340px; background: #1d5da7; top: 800px; right: -220px; opacity: .16; }
 .topbar {
-  width: min(1180px, calc(100% - 48px));
+  width: min(1480px, calc(100% - 64px));
   margin: 0 auto;
   height: 82px;
   display: flex;
@@ -59,7 +59,7 @@ a { color: inherit; text-decoration: none; }
 .top-link { transition: color .2s ease; }
 .top-link:hover { color: #fff; }
 .top-link span { color: var(--violet); margin-left: 4px; }
-.page-shell { width: min(1100px, calc(100% - 48px)); margin: 0 auto; }
+.page-shell { width: min(1480px, calc(100% - 64px)); margin: 0 auto; }
 .hero {
   min-height: 380px;
   padding: 72px 42px 62px;
@@ -92,7 +92,7 @@ h1 span { color: #a69aff; }
 .art-particle { width: 5px; height: 5px; border-radius: 50%; background: #8caeff; position: absolute; box-shadow: 0 0 12px #8caeff; }
 .particle-a { top: 39px; right: 48px; }
 .particle-b { bottom: 48px; left: 55px; background: #b1a6ff; box-shadow: 0 0 12px #b1a6ff; }
-.workspace { width: min(1080px, 100%); margin: 0 auto; padding: 58px 0 0; }
+.workspace { width: min(1440px, 100%); margin: 0 auto; padding: 58px 0 0; }
 .workspace-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 20px; }
 .workspace-heading h2, .how-section h2 { margin: 9px 0 0; font-size: 27px; letter-spacing: -1.1px; }
 .beta-tag { border: 1px solid rgba(159,148,255,.23); color: #b5adff; border-radius: 7px; padding: 7px 10px; font-size: 9px; font-weight: 800; letter-spacing: 1px; background: rgba(125,109,243,.08); }
@@ -101,7 +101,7 @@ h1 span { color: #a69aff; }
   border: 1px solid var(--line);
   background: linear-gradient(155deg, rgba(25,25,48,.94), rgba(15,15,29,.96));
   border-radius: 18px;
-  padding: 28px;
+  padding: 36px;
   box-shadow: 0 24px 80px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.035);
 }
 .upload-topline { display: flex; gap: 14px; align-items: center; margin-bottom: 24px; }
@@ -308,7 +308,7 @@ h1 span { color: #a69aff; }
   font-weight: 650;
 }
 .editor-action:hover { background: rgba(143,128,255,.17); }
-.editor-body { display: flex; align-items: stretch; min-height: 460px; }
+.editor-body { display: flex; align-items: stretch; min-height: 640px; }
 .editor-gutter {
   flex: 0 0 48px;
   margin: 0;
@@ -322,7 +322,7 @@ h1 span { color: #a69aff; }
   user-select: none;
   font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.editor-code-area { position: relative; flex: 1 1 auto; min-width: 0; height: 460px; overflow: hidden; }
+.editor-code-area { position: relative; flex: 1 1 auto; min-width: 0; height: clamp(560px, 72vh, 920px); min-height: 560px; overflow: hidden; }
 .editor-highlight, .snippet-code {
   position: absolute;
   inset: 0;
@@ -371,10 +371,13 @@ h1 span { color: #a69aff; }
 .editor-shell.expanded {
   position: fixed;
   z-index: 1000;
-  inset: 14px;
+  inset: 0;
   display: flex;
   flex-direction: column;
   background: #090912;
+  padding: 14px 20px 20px;
+  border: 0;
+  border-radius: 0;
   box-shadow: 0 30px 120px rgba(0,0,0,.8);
 }
 .editor-shell.expanded .editor-body { flex: 1 1 auto; min-height: 0; }
@@ -384,17 +387,17 @@ h1 span { color: #a69aff; }
 body.editor-open { overflow: hidden; }
 .snippet-code-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 13px; }
 .snippet-code-pane { min-width: 0; }
-.snippet-code-pane .snippet-output { max-height: 460px; min-height: 220px; }
+.snippet-code-pane .snippet-output { max-height: 680px; min-height: 320px; }
 .snippet-code-pane .snippet-output-head { justify-content: flex-start; flex-wrap: wrap; }
 .snippet-code-pane .snippet-output-head .editor-action { margin-left: auto; }
 .snippet-code-pane .snippet-output-head .muted-count { width: 100%; }
 .snippet-output { font-size: 11px; line-height: 1.65; }
 @media (max-width: 760px) {
-  .editor-body { min-height: 360px; }
-  .editor-code-area, .editor-gutter { height: 360px; }
+  .editor-body { min-height: 380px; }
+  .editor-code-area, .editor-gutter { height: min(62vh, 640px); min-height: 380px; }
   .snippet-code, .editor-highlight, .editor-gutter { font-size: 11px; }
   .snippet-code-compare { grid-template-columns: 1fr; }
-  .editor-shell.expanded { inset: 6px; }
+  .editor-shell.expanded { inset: 0; padding: 8px; }
 }
 
 
@@ -423,4 +426,55 @@ body.editor-open { overflow: hidden; }
   content: " Suelta el archivo de código para abrirlo.";
   color: #b9afff;
   font-weight: 650;
+}
+
+
+.available-routes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.route-card {
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid rgba(145, 222, 190, .17);
+  border-radius: 11px;
+  background: rgba(102, 193, 153, .045);
+}
+.route-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+.route-card strong { color: #e1dfff; font-size: 11px; }
+.route-card .route-status {
+  flex: none;
+  color: #8ee0b9;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+}
+.route-card p { margin: 0; color: #9994b4; font-size: 10px; line-height: 1.55; }
+.route-card .route-meta { margin-top: 8px; color: #aaa3da; }
+.route-loading { margin: 0; color: #77738f; font-size: 10px; }
+.consent-hint, .snippet-consent-hint { margin-top: -12px; margin-bottom: 13px; }
+.snippet-consent-hint { margin-top: 8px; margin-bottom: 0; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 2px solid rgba(178, 165, 255, .9);
+  outline-offset: 3px;
+}
+.editor-shell.expanded .editor-titlebar { flex: 0 0 auto; }
+.editor-shell.expanded .editor-footnote { flex: 0 0 auto; }
+
+@media (max-width: 900px) {
+  .available-routes { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .topbar, .page-shell { width: min(100% - 32px, 760px); }
+  .workspace { width: 100%; }
+  .upload-card, .results-card { padding: 20px; }
 }
