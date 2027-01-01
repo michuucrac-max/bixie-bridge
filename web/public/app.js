@@ -599,6 +599,7 @@ document.querySelector("#snippet-copy-output").addEventListener("click", () => {
 });
 refreshCodeEditor();
 snippetFileName.addEventListener("change", () => {
+  refreshCodeEditor();
   if (snippetState.hasPreview) scheduleSnippetPreview();
 });
 document.querySelector("#target-platform").addEventListener("change", () => {
