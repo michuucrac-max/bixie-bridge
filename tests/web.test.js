@@ -206,7 +206,7 @@ test("unsupported routes get a report without claiming automatic translation", {
     const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
     assert.equal(prepare.status, 409);
     const message = await prepare.json();
-    assert.match(message.error, /solo prepara automáticamente/);
+    assert.match(message.error, /No hay una ruta de preparación compatible/);
   });
 });
 
@@ -264,5 +264,73 @@ test("snippet preview accepts Java, C#, Go, Rust, PHP, Lua and web source files"
       assert.equal(payload.translation.available, false);
       assert.equal(payload.translation.code, code);
     }
+  });
+});
+
+
+test("translation route catalogue lists only prepared source-to-Matator paths", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const response = await fetch(baseUrl + "/api/routes");
+    const payload = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(payload));
+    assert.equal(payload.target, "matador");
+    assert.deepEqual(payload.routes.map(route => route.id), [
+      "discord-js-to-matador",
+      "python-discord-to-matador"
+    ]);
+    assert.ok(payload.routes.every(route => route.status === "available"));
+  });
+});
+
+test("Python Nextcord ZIP receives a prepared Bridge compatibility package and review files", { timeout: 25_000 }, async () => {
+  await withServer(async baseUrl => {
+    const archive = await createZip({
+      "sample-python-bot/bot.py": [
+        "import nextcord",
+        "from nextcord.ext import commands",
+        "bot = commands.Bot(command_prefix='!')",
+        "",
+        "@bot.event",
+        "async def on_ready():",
+        "    print('ready')",
+        ""
+      ].join("\\n"),
+      "sample-python-bot/requirements.txt": "nextcord>=2.0\\n"
+    });
+    const form = new FormData();
+    form.append("project", new Blob([archive], { type: "application/zip" }), "sample-python-bot.zip");
+    form.append("targetPlatform", "matador");
+
+    const upload = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await upload.json();
+    assert.equal(upload.status, 201, JSON.stringify(project));
+    assert.equal(project.analysis.source_platform, "discord");
+    assert.equal(project.analysis.detected_sdks.discord_py, true);
+    assert.equal(project.can_prepare, true);
+
+    const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
+    const prepared = await prepare.json();
+    assert.equal(prepare.status, 200, JSON.stringify(prepared));
+    assert.equal(prepared.prepared, true);
+    assert.equal(prepared.migration.adapter, "python-discord-family-to-matador");
+    assert.ok(prepared.patches.some(item => item.path === "requirements-bixie-bridge.txt" && item.created));
+    assert.ok(prepared.patches.some(item => item.path === "BIXIE-BRIDGE-PYTHON-MIGRATION.md" && item.created));
+    assert.ok(prepared.patches.some(item => item.path === ".env.bridge.example" && item.created));
+  });
+});
+
+test("Discord.js projects without package.json do not show a broken preparation route", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const archive = await createZip({
+      "sample-bot/index.js": 'import { Client } from "discord.js";\\nconst bot = new Client();\\n'
+    });
+    const form = new FormData();
+    form.append("project", new Blob([archive], { type: "application/zip" }), "sample-bot.zip");
+    form.append("targetPlatform", "matador");
+    const response = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(project));
+    assert.equal(project.analysis.detected_sdks.discord_js, true);
+    assert.equal(project.can_prepare, false);
   });
 });
