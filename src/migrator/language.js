@@ -35,7 +35,7 @@ const SIGNALS = [
   ["lua", /(?:local\s+\w+\s*=|function\s+\w+[.:]?\w*\s*\(|require\s*\(\s*["']discordia["'])/, 6],
   ["html", /<!doctype\s+html|<html(?:\s|>)/i, 8],
   ["css", /(?:^|\n)\s*[@.#]?[\w-]+(?:\s*,\s*[\w.#-]+)*\s*\{\s*[\w-]+\s*:/m, 4],
-  ["json", /^\s*[\[{][\s\S]*[\]}]\s*$, 2]
+  ["json", /^\s*[\[{][\s\S]*[\]}]\s*$/, 2]
 ];
 
 export function supportedSourceLanguages() {
