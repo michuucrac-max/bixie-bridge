@@ -21,6 +21,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, "public");
 const DEFAULT_STORAGE_ROOT = path.join(tmpdir(), "bixie-bridge-web");
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const SUPPORTED_SOURCE_EXTENSIONS = new Set([
+  ...supportedSourceLanguages().map(language => language.extension),
+  ".mjs", ".cjs", ".htm", ".kts"
+]);
 const MAX_SNIPPET_BODY_BYTES = 128 * 1024;
 const MAX_SNIPPET_CODE_BYTES = 96 * 1024;
 const MAX_SNIPPET_REQUESTS_PER_WINDOW = 30;
@@ -215,10 +219,11 @@ async function findProjectRoot(extractDirectory) {
   return extractDirectory;
 }
 
-function receiveZipUpload(request, destination) {
+function receiveProjectUpload(request, destination) {
   return new Promise((resolve, reject) => {
     let fileSeen = false;
     let fileName = "project.zip";
+    let inputType = "zip";
     let fileWrite = Promise.resolve();
     let failure = null;
     const fields = {};
@@ -237,26 +242,40 @@ function receiveZipUpload(request, destination) {
     parser.on("field", (name, value) => {
       if (name === "targetPlatform") fields.targetPlatform = value;
     });
-    parser.on("file", (fieldName, file, filename, encoding, mimeType) => {
+    parser.on("file", (fieldName, stream, filename) => {
       if (fieldName !== "project" || fileSeen) {
-        failure = httpError(400, "Envía un único archivo ZIP en el campo project.");
-        file.resume();
+        failure = httpError(400, "Envía un único ZIP o archivo de código en el campo project.");
+        stream.resume();
         return;
       }
       fileSeen = true;
-      fileName = path.basename(filename || "project.zip");
-      if (!fileName.toLowerCase().endsWith(".zip")) {
-        failure = httpError(400, "Por ahora solo aceptamos proyectos en formato .zip.");
-        file.resume();
+      const rawName = String(filename || "project.zip").replace(/\\/g, "/");
+      fileName = path.posix.basename(rawName);
+      if (!fileName || fileName === "." || fileName === ".." || fileName.includes("\0") || fileName.length > 180) {
+        failure = httpError(400, "El nombre del archivo no es válido.");
+        stream.resume();
         return;
       }
-      file.on("limit", () => {
-        failure = httpError(413, "El ZIP supera el límite de carga de 25 MB.");
+      const extension = path.extname(fileName).toLowerCase();
+      if (extension === ".zip") {
+        inputType = "zip";
+      } else if (SUPPORTED_SOURCE_EXTENSIONS.has(extension)) {
+        inputType = "source";
+      } else {
+        failure = httpError(
+          400,
+          "Sube un ZIP o un archivo de código compatible: JavaScript, TypeScript, Python, Java, Kotlin, C#, Go, Rust, PHP, Lua, HTML, CSS o JSON."
+        );
+        stream.resume();
+        return;
+      }
+      stream.on("limit", () => {
+        failure = httpError(413, "El archivo supera el límite de carga de 25 MB.");
       });
-      fileWrite = pipeline(file, createWriteStream(destination, { flags: "wx", mode: 0o600 }))
+      fileWrite = pipeline(stream, createWriteStream(destination, { flags: "wx", mode: 0o600 }))
         .catch(error => { failure = failure || error; });
     });
-    parser.on("filesLimit", () => { failure = httpError(400, "Solo puedes subir un archivo ZIP."); });
+    parser.on("filesLimit", () => { failure = httpError(400, "Solo puedes subir un ZIP o un único archivo de código."); });
     parser.on("fieldsLimit", () => { failure = httpError(400, "La solicitud contiene demasiados campos."); });
     parser.on("partsLimit", () => { failure = httpError(400, "La solicitud contiene demasiadas partes."); });
     parser.once("error", error => reject(error));
@@ -264,12 +283,12 @@ function receiveZipUpload(request, destination) {
       try {
         await fileWrite;
         if (failure) throw failure;
-        if (!fileSeen) throw httpError(400, "Selecciona un archivo ZIP para continuar.");
+        if (!fileSeen) throw httpError(400, "Selecciona un ZIP o un archivo de código para continuar.");
         if (!fields.targetPlatform) fields.targetPlatform = "matador";
         if (!["matador", "discord"].includes(fields.targetPlatform)) {
           throw httpError(400, "La plataforma de destino no es válida.");
         }
-        resolve({ fileName, fields });
+        resolve({ fileName, inputType, fields });
       } catch (error) {
         reject(error);
       }
@@ -280,7 +299,6 @@ function receiveZipUpload(request, destination) {
     request.pipe(parser);
   });
 }
-
 function publicReport(report) {
   const copy = structuredClone(report);
   if (copy.project) delete copy.project.root;
@@ -572,12 +590,42 @@ export function createBridgeWebServer(options = {}) {
         ownsUploadSlot = true;
         await mkdir(storageRoot, { recursive: true, mode: 0o700 });
         directory = await mkdtemp(path.join(storageRoot, "job-"));
-        const zipPath = path.join(directory, "upload.zip");
-        const uploaded = await receiveZipUpload(request, zipPath);
-        const extraction = await extractProjectZip(zipPath, path.join(directory, "unpacked"));
-        await rm(zipPath, { force: true });
-        const projectRoot = await findProjectRoot(path.join(directory, "unpacked"));
+        const uploadPath = path.join(directory, "upload.bin");
+        const uploaded = await receiveProjectUpload(request, uploadPath);
+        const extractedRoot = path.join(directory, "unpacked");
+        let extraction;
+        let projectRoot;
+
+        if (uploaded.inputType === "zip") {
+          extraction = await extractProjectZip(uploadPath, extractedRoot);
+          projectRoot = await findProjectRoot(extractedRoot);
+        } else {
+          const sourceInfo = await stat(uploadPath);
+          if (sourceInfo.size > MAX_ENTRY_BYTES) {
+            throw httpError(413, "El archivo de código supera el límite individual de 16 MB.");
+          }
+          const sourceBuffer = await readFile(uploadPath);
+          if (sourceBuffer.includes(0)) {
+            throw httpError(400, "El archivo seleccionado contiene datos binarios; sube un archivo de código de texto.");
+          }
+          const source = sourceBuffer.toString("utf8");
+          const detectedLanguage = detectSourceLanguage(source, uploaded.fileName);
+          const safeFileName = normalizeSnippetFilename(uploaded.fileName, detectedLanguage);
+          await mkdir(extractedRoot, { recursive: true, mode: 0o700 });
+          await writeFile(path.join(extractedRoot, safeFileName), source, { flag: "wx", mode: 0o600 });
+          extraction = {
+            extractedFiles: 1,
+            unpackedBytes: Buffer.byteLength(source, "utf8"),
+            omittedFiles: [],
+            entryCount: 1
+          };
+          projectRoot = extractedRoot;
+        }
+        await rm(uploadPath, { force: true });
         const analysis = await analyzeProject(projectRoot, { targetPlatform: uploaded.fields.targetPlatform });
+        if (uploaded.inputType === "source" && analysis.project) {
+          analysis.project.name = safeProjectName(uploaded.fileName);
+        }
         const id = randomBytes(32).toString("hex");
         const session = {
           directory,
@@ -600,6 +648,8 @@ export function createBridgeWebServer(options = {}) {
           expires_at: session.expiresAt,
           upload: {
             archive_name: uploaded.fileName,
+            file_name: uploaded.fileName,
+            input_type: uploaded.inputType,
             extracted_files: extraction.extractedFiles,
             omitted_sensitive_or_generated_files: extraction.omittedFiles.length,
             omitted_file_names: extraction.omittedFiles.slice(0, 30),
