@@ -375,13 +375,18 @@ function renderProject(payload) {
   const migrationDescription = document.querySelector("#migration-description");
 
   if (state.prepared) {
-    migrationTitle.textContent = "Preparación aplicada";
-    migrationDescription.textContent = "Se actualizaron las rutas de importación compatibles y el manifiesto. Revisa cada diff: todavía necesitas completar las APIs específicas y probar el proyecto en un entorno de pruebas.";
+    const pythonFacadePrepared = analysis.migration?.adapter === "python-discord-family-to-matador";
+    migrationTitle.textContent = pythonFacadePrepared ? "Fachada Python preparada" : "Preparación aplicada";
+    migrationDescription.textContent = pythonFacadePrepared
+      ? "Se generaron el archivo de instalación, las instrucciones y la plantilla de entorno. El código fuente se conserva; la fachada cubre solo un subconjunto de las APIs originales."
+      : "Se actualizaron las rutas de importación compatibles y el manifiesto. Revisa cada diff: todavía necesitas completar las APIs específicas y probar el proyecto en un entorno de pruebas.";
     prepareButton.disabled = true;
     prepareButton.textContent = "Adaptación preparada ✓";
     renderPatches(payload.patches || []);
     document.querySelector("#download-title").textContent = "Tu paquete preparado está listo";
-    document.querySelector("#download-description").textContent = "Incluye los cambios revisados y BIXIE-BRIDGE-REPORT.json. Recuerda revisar dependencias y APIs específicas antes de ponerlo en producción.";
+    document.querySelector("#download-description").textContent = pythonFacadePrepared
+      ? "Incluye las instrucciones Python, la dependencia de Bridge y BIXIE-BRIDGE-REPORT.json. Revisa la compatibilidad antes de ejecutarlo."
+      : "Incluye los cambios revisados y BIXIE-BRIDGE-REPORT.json. Recuerda revisar dependencias y APIs específicas antes de ponerlo en producción.";
   } else if (payload.can_prepare) {
     migrationTitle.textContent = "Preparación disponible · Discord.js → Matator";
     migrationDescription.textContent = "Bridge puede reescribir imports compatibles y actualizar package.json. No convierte todavía todas las llamadas de API ni ejecuta pruebas.";
@@ -489,6 +494,9 @@ function renderSnippetPreview(payload) {
 function scheduleSnippetPreview() {
   clearTimeout(snippetState.timer);
   snippetState.request += 1;
+  snippetState.busy = false;
+  snippetButton.querySelector("span:first-child").textContent = "Analizar y traducir";
+  syncSnippetButton();
   if (!snippetState.hasPreview || !consent.checked || !snippetInput.value.trim()) return;
   setSnippetStatus("Código actualizado; preparando una nueva vista previa…");
   snippetState.timer = setTimeout(() => void analyzeSnippet({ automatic: true }), 650);
