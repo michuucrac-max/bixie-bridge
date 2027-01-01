@@ -147,6 +147,54 @@ test("Bridge identifies the sample static website ZIP and keeps it diagnostic-on
   });
 });
 
+test("Standalone Python source files are accepted and receive the Matator compatibility preparation", { timeout: 25_000 }, async () => {
+  await withServer(async baseUrl => {
+    const code = [
+      "import nextcord",
+      "from nextcord.ext import commands",
+      "bot = commands.Bot(command_prefix='!')",
+      "",
+      "@bot.event",
+      "async def on_ready():",
+      "    print('ready')",
+      ""
+    ].join("\n");
+    const form = new FormData();
+    form.append("project", new Blob([code], { type: "text/x-python" }), "standalone-bot.py");
+    form.append("targetPlatform", "matador");
+
+    const response = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(project));
+    assert.equal(project.upload.input_type, "source");
+    assert.equal(project.upload.file_name, "standalone-bot.py");
+    assert.equal(project.analysis.detected_sdks.discord_py, true);
+    assert.equal(project.can_prepare, true);
+
+    const prepare = await fetch(baseUrl + "/api/projects/" + project.id + "/prepare", { method: "POST" });
+    const prepared = await prepare.json();
+    assert.equal(prepare.status, 200, JSON.stringify(prepared));
+    assert.equal(prepared.prepared, true);
+    assert.equal(prepared.migration.adapter, "python-discord-family-to-matador");
+  });
+});
+
+test("Standalone Java source files are accepted for diagnostics without claiming an automatic conversion", { timeout: 15_000 }, async () => {
+  await withServer(async baseUrl => {
+    const code = "import net.dv8tion.jda.api.JDA;\npublic class Bot {}\n";
+    const form = new FormData();
+    form.append("project", new Blob([code], { type: "text/x-java-source" }), "Bot.java");
+    form.append("targetPlatform", "matador");
+
+    const response = await fetch(baseUrl + "/api/projects", { method: "POST", body: form });
+    const project = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(project));
+    assert.equal(project.upload.input_type, "source");
+    assert.equal(project.analysis.detected_file_types.Java, 1);
+    assert.equal(project.can_prepare, false);
+  });
+});
+
 test("pasted Discord.js snippets return a read-only Matator translation preview", { timeout: 15_000 }, async () => {
   await withServer(async baseUrl => {
     const code = [
