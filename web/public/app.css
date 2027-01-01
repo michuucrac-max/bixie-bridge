@@ -478,3 +478,52 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .workspace { width: 100%; }
   .upload-card, .results-card { padding: 20px; }
 }
+
+
+/* Clearer code workflow: language controls, preview, and full project analysis. */
+.snippet-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 13px;
+}
+.snippet-tools-left, .snippet-tools-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.snippet-language-label {
+  color: #aaa4c5;
+  font-size: 10px;
+  font-weight: 650;
+}
+.snippet-language {
+  min-height: 39px;
+  min-width: 185px;
+  padding: 8px 32px 8px 11px;
+  border: 1px solid rgba(164,152,255,.24);
+  border-radius: 9px;
+  color: #eeeaff;
+  background: #18172a;
+  font-size: 11px;
+}
+.snippet-toolbar #snippet-length {
+  color: #87829e;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.snippet-project-button {
+  min-width: 180px;
+  justify-content: space-between;
+  background: linear-gradient(110deg,#9c83ff,#6f60df);
+}
+.snippet-tools-actions .secondary-button { min-width: 140px; }
+@media(max-width:760px) {
+  .snippet-tools-left, .snippet-tools-actions { width: 100%; }
+  .snippet-language { flex: 1; min-width: 0; }
+  .snippet-tools-actions { display: grid; grid-template-columns: 1fr; }
+  .snippet-tools-actions button { width: 100%; }
+}
